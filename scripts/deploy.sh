@@ -23,7 +23,8 @@ git archive "$target" | tar -x -C "$work"
 mkdir "$work/local"
 cp "$machine" /etc/homelab/hardware-configuration.nix "$work/local/"
 flake=path:$work
-nix flake check --no-build --no-update-lock-file "$flake"
+# Building evaluates the full system. Avoid `flake check --no-build`: its read-only store
+# cannot evaluate upstream filtered sources that are read during evaluation.
 new=$(nix build --no-link --no-update-lock-file --print-out-paths "$flake#system")
 previous=$(readlink -f /run/current-system)
 profile=/nix/var/nix/profiles/system

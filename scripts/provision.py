@@ -187,7 +187,11 @@ def prepare(data, tree):
     hardware = output("nixos-generate-config", "--show-hardware-config", "--no-filesystems")
     (local / "hardware-configuration.nix").write_text(hardware + "\n")
     flake = f"path:{tree}"
-    run("nix", "flake", "check", "--no-build", "--no-update-lock-file", flake)
+    # Evaluate the whole system before Disko. `nix flake check --no-build` evaluates with a
+    # read-only store, which fails on upstream filtered sources that are read during evaluation.
+    run("nix", "eval", "--raw", "--no-update-lock-file",
+        flake + "#nixosConfigurations.hermes.config.system.build.toplevel.drvPath")
+    print()
     provision = output("nix", "build", "--no-link", "--print-out-paths", "--no-update-lock-file",
                        flake + "#provision")
     program = Path(provision) / "bin/disko-destroy-format-mount"
