@@ -8,9 +8,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from credentials import configure
-from machine import fingerprint, safe_disk, validate
+from machine import fingerprint, github_username, lans4, lans6, parse_keys, safe_disk, validate
 from members import change
-from provision import erase
+from prompt import choose
+from provision import erase, fetch_github_keys
 
 
 class Safety(unittest.TestCase):
@@ -36,13 +37,13 @@ class Safety(unittest.TestCase):
     @patch("provision.run")
     def test_dry_run_and_wrong_phrase_cannot_write(self, run):
         self.assertFalse(erase(self.data, self.disk, "not-a-program", True))
-        with patch("builtins.input", return_value="yes"), self.assertRaises(ValueError):
+        with patch("builtins.input", return_value="1"), self.assertRaises(ValueError):
             erase(self.data, self.disk, "not-a-program", False)
         run.assert_not_called()
 
     @patch("provision.run")
     def test_changed_disk_after_confirmation(self, run):
-        with patch("builtins.input", return_value="ERASE /dev/disk/by-id/nvme-abc abc"), \
+        with patch("builtins.input", side_effect=["2", "2"]), \
                 patch("provision.disks", return_value={}), self.assertRaisesRegex(ValueError, "changed"):
             erase(self.data, self.disk, "not-a-program", False)
         run.assert_not_called()
@@ -88,6 +89,38 @@ class Safety(unittest.TestCase):
             configure(folder, rotate="api")
             self.assertNotEqual(values[folder / "api"], (folder / "api").read_bytes())
             self.assertEqual(values[folder / "signing"], (folder / "signing").read_bytes())
+
+    def test_github_username_and_empty_keys(self):
+        self.assertEqual(github_username("r0whammer"), "r0whammer")
+        self.assertEqual(github_username("github:r0whammer"), "r0whammer")
+        self.assertEqual(github_username("@r0whammer"), "r0whammer")
+        self.assertIsNone(github_username("ssh-ed25519 AAAA"))
+        self.assertEqual(parse_keys(""), [])
+        with patch("provision.output", return_value=""), self.assertRaisesRegex(ValueError, "no SSH public keys"):
+            fetch_github_keys("r0whammer")
+
+    def test_missing_github_keys_can_retry(self):
+        from provision import keys
+        key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+        with patch("provision.fetch_github_keys", side_effect=[ValueError("none yet"), [key]]), \
+                patch("provision.fingerprint", return_value="256 SHA256:x (ED25519)"), \
+                patch("builtins.input", side_effect=["", "1", ""]):
+            self.assertEqual(keys("r0whammer"), [key])
+        with patch("provision.fetch_github_keys", side_effect=ValueError("none")), \
+                patch("builtins.input", side_effect=["", "2"]), self.assertRaisesRegex(ValueError, "No administrator"):
+            keys("r0whammer")
+
+    def test_detected_lans(self):
+        text4 = "3: wlan0    inet 192.168.5.209/24 brd 192.168.5.255 scope global dynamic noprefixroute wlan0\n"
+        self.assertEqual(lans4(text4), [("192.168.5.0/24", "wlan0")])
+        text6 = "3: wlan0    inet6 fd12:3456:789a:1::42/64 scope global dynamic \n"
+        self.assertEqual(lans6(text6), [("fd12:3456:789a:1::/64", "wlan0")])
+
+    def test_choose_retries_and_defaults(self):
+        with patch("builtins.input", side_effect=["nope", "9", ""]):
+            self.assertEqual(choose("Pick", ["One", "Two"], 2), 2)
+        with patch("builtins.input", return_value="1"):
+            self.assertEqual(choose("Pick", ["One", "Two"], 2), 1)
 
 
 if __name__ == "__main__":

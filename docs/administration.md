@@ -3,7 +3,8 @@
 Use an interactive terminal. The checkout is owned by root. Local scripts assume the installed paths. For SSH, generate keys on the client, never on the server's behalf.
 
 ```bash
-ssh-keygen -t ed25519 -a 64
+ssh-keygen -t ed25519 -a 64 -f ~/.ssh/id_ed25519
+# Then add ~/.ssh/id_ed25519.pub to https://github.com/settings/keys
 # Alternative for a compatible hardware authenticator
 ssh-keygen -t ed25519-sk
 ssh-keygen -lf ~/.ssh/id_ed25519.pub

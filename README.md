@@ -15,7 +15,7 @@ flowchart LR
 
 ## Install over Wi-Fi
 
-Bring a UEFI desktop, an unused internal SATA/SAS/NVMe disk of at least 64 GiB, a supported PCI Ethernet controller, the [official minimal ISO](https://nixos.org/download/), monitor, keyboard and Wi-Fi. Have an SSH public key or GitHub username and your **permanent** private IPv4 LAN CIDR ready. A provider, model ID and key can wait. Allow substantial time and bandwidth for the first Nix build. The target is unencrypted.
+Bring a UEFI desktop, an unused internal SATA/SAS/NVMe disk of at least 64 GiB, a supported PCI Ethernet controller, the [official minimal ISO](https://nixos.org/download/), monitor, keyboard and Wi-Fi. Put the administrator SSH public key on GitHub before you start. The installer offers numbered choices and uses the default GitHub user `r0whammer`. Confirm the permanent LAN it suggests. A provider, model ID and key can wait. Allow substantial time and bandwidth for the first Nix build. The target is unencrypted.
 
 Publish the reviewed repository at `r0whammer/nixos-homelab` on `main` first. Boot the USB in UEFI mode, run `sudo nmtui`, connect to Wi-Fi, and leave Ethernet unplugged. [Installation](docs/installation.md) covers media preparation, a commit-pinned command, dry-run, retries and relocation.
 

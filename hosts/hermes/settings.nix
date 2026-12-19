@@ -2,6 +2,7 @@
 {
   hostname = "hermes";
   admin = "trent";
+  github = "r0whammer";
   domain = "hermes.home.arpa";
   timezone = "America/New_York";
   locale = "en_US.UTF-8";

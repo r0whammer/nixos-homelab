@@ -9,6 +9,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 from machine import member_id, require
+from prompt import choose
 
 
 def atomic(path, content):
@@ -18,12 +19,16 @@ def atomic(path, content):
 
 
 def provider_input():
-    provider = input("Provider [defer/openrouter/openai/anthropic/custom] (defer): ").strip() or "defer"
+    names = ["defer", "openrouter", "openai", "anthropic", "custom"]
+    provider = names[choose(
+        "Model provider",
+        ["Defer for now", "OpenRouter", "OpenAI", "Anthropic", "Custom HTTPS endpoint"],
+        1,
+    ) - 1]
     variables = {"openrouter": "OPENROUTER_API_KEY", "openai": "OPENAI_API_KEY",
                  "anthropic": "ANTHROPIC_API_KEY", "custom": "HOMELAB_MODEL_KEY"}
     if provider == "defer":
         return {"model": {"provider": "openrouter", "default": "unconfigured"}}
-    require(provider in variables, "Unknown provider")
     name = input("Provider's model ID: ").strip()
     require(name and name.isprintable(), "A model is required")
     model = {"provider": provider, "default": name}

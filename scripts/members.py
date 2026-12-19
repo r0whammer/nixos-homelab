@@ -5,6 +5,7 @@ import sys
 
 from credentials import atomic, configure, provider_input
 from machine import member_id, require, validate
+from prompt import choose
 
 
 def change(data, action, name):
@@ -34,7 +35,8 @@ if __name__ == "__main__":
     if action == "add":
         path = Path("/var/lib/homelab/secrets") / name
         if existing and path.exists():
-            require(input("Type REENABLE to reuse the existing data and credentials: ") == "REENABLE", "Cancelled")
+            require(choose("Existing data found for this member",
+                           ["Reuse existing data and credentials", "Cancel"], 1) == 1, "Cancelled")
         else:
             configure(path, provider_input())
     atomic(file, json.dumps(data, indent=2))

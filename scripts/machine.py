@@ -59,9 +59,76 @@ def validate(data):
         fingerprint(key)
 
 
+KEY = re.compile(
+    r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|"
+    r"sk-(?:ssh-ed25519|ecdsa-sha2-nistp256)@openssh.com) [A-Za-z0-9+/]+=*"
+)
+GITHUB_USER = re.compile(r"[A-Za-z0-9-]{1,39}")
+PRIVATE4 = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def parse_keys(source):
+    keys = []
+    for line in source.splitlines():
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        parts = text.split()
+        require(len(parts) >= 2, "Provide a single OpenSSH public key without options")
+        key = " ".join(parts[:2])
+        fingerprint(key)
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def github_username(text):
+    value = text.strip()
+    if value.startswith("github:"):
+        value = value[7:]
+    if value.startswith("@"):
+        value = value[1:]
+    return value if GITHUB_USER.fullmatch(value) else None
+
+
+def private_network4(value):
+    network = ipaddress.IPv4Network(value, strict=False)
+    return any(network.subnet_of(block) for block in PRIVATE4)
+
+
+def lans4(addr_text):
+    found = []
+    for line in addr_text.splitlines():
+        match = re.search(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+/\d+)", line)
+        if not match:
+            continue
+        iface, cidr = match.group(1), match.group(2)
+        address = ipaddress.IPv4Interface(cidr)
+        if private_network4(address.network):
+            item = (str(address.network), iface)
+            if item not in found:
+                found.append(item)
+    return found
+
+
+def lans6(addr_text):
+    found = []
+    for line in addr_text.splitlines():
+        match = re.search(r"^\d+:\s+(\S+)\s+inet6\s+([0-9a-fA-F:]+/\d+)", line)
+        if not match:
+            continue
+        iface, cidr = match.group(1), match.group(2)
+        address = ipaddress.IPv6Interface(cidr)
+        network = address.network
+        if network.prefixlen >= 48 and (network.is_private or network.is_global) and not network.is_link_local:
+            item = (str(network), iface)
+            if item not in found:
+                found.append(item)
+    return found
+
+
 def fingerprint(key):
-    require(re.fullmatch(r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh.com) [A-Za-z0-9+/]+=*", key),
-            "Provide a single OpenSSH public key without options")
+    require(KEY.fullmatch(key), "Provide a single OpenSSH public key without options")
     result = sp.run(["ssh-keygen", "-lf", "-"], text=True, input=key + "\n", capture_output=True)
     require(result.returncode == 0 and len(result.stdout.splitlines()) == 1, "Invalid public key")
     require(not key.startswith("ssh-rsa ") or int(result.stdout.split()[0]) >= 3072, "Use RSA >=3072 or Ed25519")

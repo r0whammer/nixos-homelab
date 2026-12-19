@@ -60,11 +60,13 @@ read -rp 'Reviewed 40-character commit: ' rev
 
 For a fork change the URL and supply `sudo env HOMELAB_REPO=OWNER/REPO HOMELAB_REV="$rev" bash /tmp/install.sh`. The downloaded script runs as root. Review its contents first.
 
-1. Check the PCI wired controller, MAC, driver and link state. No supported controller means stop and diagnose before committing to a headless boot. Compare `lspci -nnk` and `ethtool -i INTERFACE`. A working ISO driver and redistributable firmware improve confidence but cannot prove the target kernel or cable.
-2. Type an entire eligible internal disk by-id path. USB, removable, read-only, mounted, active, duplicate-serial and ambiguous devices are excluded. The layout uses GPT, 1 GiB FAT ESP, ext4 on the remainder, no LUKS and no swap partition.
-3. Confirm names and supply the intended trusted private IPv4 network in CIDR form. Use the network address from UniFi. Optionally add a trusted IPv6 prefix. Leave DHCP selected unless you have a reserved static address, prefix, gateway and DNS server.
-4. Paste one OpenSSH public key or enter `github:r0whammer`. Compare **every** SHA256 fingerprint against your own `ssh-keygen -lf ~/.ssh/id_ed25519.pub` or equivalent. Type `TRUST` only for keys that should control the machine.
-5. Choose a provider or defer. For remote inference supply a model ID and hidden API key. Only type the entire final `ERASE ...` line if the model, size, serial and path all match.
+Most answers are numbered choices. Press Enter to accept the default. The installer reads disks, Ethernet, and the current ISO addresses, then asks you to confirm them.
+
+1. Check the PCI wired controller, MAC, driver and link state. No supported controller means stop and diagnose before committing to a headless boot. Compare `lspci -nnk` and `ethtool -i INTERFACE`. A working ISO driver and redistributable firmware improve confidence but cannot prove the target kernel or cable. If more than one wired NIC is present, pick it by number.
+2. Pick the install disk by number. USB, removable, read-only, mounted, active, duplicate-serial and ambiguous devices are excluded. The layout uses GPT, 1 GiB FAT ESP, ext4 on the remainder, no LUKS and no swap partition.
+3. Keep the default hostname, administrator and DNS unless you need different short names. Confirm the trusted private IPv4 network. The installer offers the ISO's current LAN as a suggestion only; choose the UniFi network the wired server will join. IPv6 administration stays off unless you select a prefix. Leave DHCP selected unless you need a static address.
+4. Add at least one OpenSSH public key to the GitHub account first, from a computer that can copy and paste. The default key source is GitHub user `r0whammer`. Compare **every** SHA256 fingerprint against your own `ssh-keygen -lf ~/.ssh/id_ed25519.pub` or equivalent, then trust the listed keys.
+5. Choose a provider or defer. For remote inference supply a model ID and hidden API key. On a real install, confirm the displayed disk model and serial twice before erasure.
 6. Nix builds in the target store. Expect a large first build, including web assets. On connection loss reconnect using nmtui. After Disko succeeded, use the printed `nixos-install` command with the same mounts. Never rerun formatting to fix downloads. After a failed build, confirm `findmnt /mnt` and `findmnt /mnt/boot`, then use this from the ISO.
 
 ```bash
