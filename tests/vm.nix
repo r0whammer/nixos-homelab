@@ -30,6 +30,9 @@ pkgs.testers.runNixOSTest {
       pkgs.jq
     ];
     services.openssh.authorizedKeysFiles = [ "/run/test-key.pub" ];
+    environment.etc."homelab/machine.json".text = builtins.toJSON {
+      inherit (settings) admin domain members;
+    };
     system.activationScripts.testCredentials.text = ''
       for member in sam trent; do
         dir=/var/lib/homelab/secrets/$member
@@ -65,6 +68,7 @@ pkgs.testers.runNixOSTest {
     server.fail(ssh + "trent@198.51.100.1 true")
     server.wait_for_open_port(18001, addr="127.0.0.1")
     server.wait_for_open_port(18002, addr="127.0.0.1")
+    server.succeed("python3 ${../scripts/probe.py}")
     server.fail("runuser -u hermes-sam -- cat /var/lib/hermes-trent/.hermes/config.yaml")
     server.fail("runuser -u webui-sam -- curl --max-time 3 http://127.0.0.1:18001/v1/models")
     server.succeed("runuser -u hermes-sam -- touch /var/lib/hermes-sam/workspace/saved")

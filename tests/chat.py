@@ -9,7 +9,7 @@ import tempfile
 import threading
 from urllib import request
 
-from runtime import configure, free_port, start
+from runtime import account, configure, free_port, start, web_environment
 
 
 class Model(BaseHTTPRequestHandler):
@@ -60,6 +60,24 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         assert reply.headers.get_content_type() == "text/event-stream"
         data = reply.read()
     assert b"local-fixture-answer" in data and b"[DONE]" in data
+    if len(sys.argv) > 2:
+        web = free_port()
+        start(stack, base, "web", sys.argv[2], web, web_environment(port))
+        password = secrets.token_hex(16)
+        owner = (credentials / "owner").read_text().strip()
+        email = account("tester", web, owner, password)
+        url = f"http://127.0.0.1:{web}/api/"
+        login = request.Request(url + "v1/auths/signin", json.dumps(dict(email=email, password=password)).encode(),
+                                {"Content-Type": "application/json"})
+        token = json.load(request.urlopen(login, timeout=15))["token"]
+        body["messages"][0]["content"] = "Second request through Open WebUI"
+        req = request.Request(url + "chat/completions", json.dumps(body).encode(),
+                              {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        with request.urlopen(req, timeout=90) as reply:
+            assert reply.headers.get_content_type() == "text/event-stream"
+            data = reply.read()
+        assert b"local-fixture-answer" in data and server.token.encode() not in data and key.encode() not in data
+        print("Authenticated WebUI to Hermes streaming passed")
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
     assert tools == {"memory"}, tools

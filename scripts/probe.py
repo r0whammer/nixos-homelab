@@ -23,17 +23,19 @@ def status(port, path, key=None, domain=None, context=None):
 def check(data):
     ca = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
     context = ssl.create_default_context(cafile=ca)
-    previous = None
+    keys = set()
     for name, slot in data["members"].items():
         domain = ("" if name == data["admin"] else name + ".") + data["domain"]
         cred = Path("/var/lib/homelab/secrets") / name
         key = (cred / "api").read_text().strip()
-        if (status(18000 + slot, "/v1/models", previous) not in (401, 403)
+        if not key or key in keys:
+            raise RuntimeError(f"{name}: missing or duplicate API credential")
+        keys.add(key)
+        if (status(18000 + slot, "/v1/models") not in (401, 403)
                 or status(18000 + slot, "/v1/models", key) != 200
                 or status(443, "/health", domain=domain, context=context) != 200
                 or status(443, "/api/v1/auths/signup", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, signup gate and HTTPS")
-        previous = key
         if "key" not in json.loads((cred / "provider").read_text()):
             print(name, "provider deferred")
 

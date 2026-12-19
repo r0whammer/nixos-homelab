@@ -53,7 +53,7 @@ nix build --no-link .#provision .#system
 agent=$(nix build --no-link --print-out-paths .#agent)/bin/hermes
 webui=$(nix build --no-link --print-out-paths .#webui)/bin/open-webui
 python3 -B tests/runtime.py "$agent" "$webui"
-python3 -B tests/chat.py "$agent"
+python3 -B tests/chat.py "$agent" "$webui"
 nix build -L --no-link .#vm
 ```
 

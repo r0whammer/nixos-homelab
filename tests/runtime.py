@@ -23,6 +23,11 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def web_environment(port):
+    return json.loads(sp.check_output(["nix", "eval", "--impure", "--json", "--expr",
+        f'import {ROOT}/modules/services/open-webui.nix {{name="test"; domain="test.home.arpa"; api="{port}";}}']))
+
+
 def stop(process):
     process.terminate()
     try:
@@ -82,9 +87,7 @@ def main():
         tokens = []
         for base, port, key, _ in instances:
             web = free_port()
-            env = json.loads(sp.check_output(["nix", "eval", "--impure", "--json", "--expr",
-                f'import {ROOT}/modules/services/open-webui.nix {{name="test"; domain="test.home.arpa"; api="{port}";}}']))
-            start(stack, base, "web", sys.argv[2], web, env)
+            start(stack, base, "web", sys.argv[2], web, web_environment(port))
             owner = (base / "credentials/owner").read_text().strip()
             account(base.name, web, owner, secrets.token_hex(16))
             password = secrets.token_hex(16)
