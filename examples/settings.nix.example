@@ -1,0 +1,12 @@
+# Non-secret overrides for hosts/hermes/settings.nix. Machine values take precedence.
+{
+  hostname = "hermes";
+  domain = "hermes.home.arpa";
+  admin = "trent";
+  timezone = "America/New_York";
+  locale = "en_US.UTF-8";
+  trusted6 = null;
+  static = null;
+  localInference = false;
+  inferenceServer = null;
+}

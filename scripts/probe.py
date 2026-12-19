@@ -1,0 +1,50 @@
+"""Read-only, local checks. No inference, proxy environment or argv credentials."""
+from http.client import HTTPConnection, HTTPSConnection
+import json
+from pathlib import Path
+import socket
+import ssl
+import time
+
+
+def status(port, path, key=None, domain=None, context=None):
+    if domain:
+        conn = HTTPSConnection(domain, port, timeout=5, context=context)
+        conn._create_connection = lambda *a, **kw: socket.create_connection(("127.0.0.1", port), 5)
+    else:
+        conn = HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        conn.request("GET", path, headers={"Authorization": "Bearer " + key} if key else {})
+        return conn.getresponse().status
+    finally:
+        conn.close()
+
+
+def check(data):
+    ca = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
+    context = ssl.create_default_context(cafile=ca)
+    previous = None
+    for name, slot in data["members"].items():
+        domain = ("" if name == data["admin"] else name + ".") + data["domain"]
+        cred = Path("/var/lib/homelab/secrets") / name
+        key = (cred / "api").read_text().strip()
+        if (status(18000 + slot, "/v1/models", previous) not in (401, 403)
+                or status(18000 + slot, "/v1/models", key) != 200
+                or status(443, "/health", domain=domain, context=context) != 200
+                or status(443, "/api/v1/auths/signup", domain=domain, context=context) != 403):
+            raise RuntimeError(f"{name}: check API auth, signup gate and HTTPS")
+        previous = key
+        if "key" not in json.loads((cred / "provider").read_text()):
+            print(name, "provider deferred")
+
+
+if __name__ == "__main__":
+    data = json.loads(Path("/etc/homelab/machine.json").read_text())
+    for attempt in range(60):
+        try:
+            check(data)
+            break
+        except (RuntimeError, OSError):
+            if attempt == 59:
+                raise
+            time.sleep(3)

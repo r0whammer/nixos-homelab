@@ -1,0 +1,60 @@
+# Operating the appliance
+
+Use an interactive terminal. The checkout is owned by root. Local scripts assume the installed paths. For SSH, generate keys on the client, never on the server's behalf.
+
+```bash
+ssh-keygen -t ed25519 -a 64
+# Alternative for a compatible hardware authenticator
+ssh-keygen -t ed25519-sk
+ssh-keygen -lf ~/.ssh/id_ed25519.pub
+ssh trent@hermes.home.arpa
+sudo bash /etc/nixos/scripts/healthcheck.sh
+sudo systemctl --failed
+sudo journalctl -b -u sshd -u caddy -u hermes-trent -u webui-trent
+sudo systemctl restart hermes-trent webui-trent
+sudo smartctl --scan-open
+df -h / /boot
+```
+
+To add administrator keys run `sudoedit /etc/homelab/machine.json`, append each verified public key as a separate string in `keys` with only the type and base64 fields, then run `sudo bash /etc/nixos/scripts/deploy.sh --local`. Test in another terminal before removing an old key. Home-directory authorized_keys files are ignored.
+
+## Change and deploy
+
+Edit, review, commit and push from the development computer. Make an encrypted backup before upgrades. On the host run one of these commands.
+
+```bash
+sudo bash /etc/nixos/scripts/deploy.sh
+sudo bash /etc/nixos/scripts/deploy.sh FULL_REVIEWED_COMMIT
+sudo bash /etc/nixos/scripts/deploy.sh --local
+```
+
+Default deploy fetches main, checks fast-forward ancestry and refuses dirty checkouts. A hash selects an explicit descendant. Local deploy uses the current commit and makes no Git fetch. A temporary source tree includes the non-secret machine files. After flake evaluation and build, the script arms a ten-minute independent rollback timer, tests activation, and runs local health probes. Open a **new SSH connection** and verify `sudo -n true` before typing `KEEP`. A failed test attempts to reactivate the previous system. A lost connection during the test leaves the timer to restore the running system. Do not start another deployment before an outstanding timer has settled. Keep local machine edits under review, as they survive a system rollback.
+
+To intentionally refresh dependencies on a clean Linux development checkout use `bash scripts/update.sh hermes`, `bash scripts/update.sh nixpkgs` or `bash scripts/update.sh` for everything. Review flake.lock and rerun tests. When changing nixpkgs, synchronize the bootstrap revision in install.sh. Preserve the stateVersion across release updates unless following a specific migration procedure. Nothing automatically upgrades or reboots the server.
+
+## Rollback
+
+```bash
+sudo nix-env --profile /nix/var/nix/profiles/system --list-generations
+sudo nixos-rebuild switch --rollback
+sudo bash /etc/nixos/scripts/healthcheck.sh
+```
+
+You can also select an older generation in systemd-boot with a keyboard and monitor. A generation contains the OS and service definitions. It does **not** restore a previous database, keys, checkout, DNS or member roster. Revert bad public changes in a new commit, reconcile local files, and use [restic recovery](backup-and-recovery.md) for incompatible database migrations. Older generations can reinstate old keys and removed members. Eight boot entries are configured, subject to available generations and weekly garbage collection of generations older than 30 days.
+
+## Verify a checkout
+
+Use x86_64 Linux and Nix with nix-command and flakes enabled. A fresh application build downloads several GiB and compiles large web assets. Allow ample RAM, swap and disk. No provider account is used in these checks.
+
+```bash
+nix develop -c bash scripts/check.sh
+nix flake check --no-update-lock-file
+nix build --no-link .#provision .#system
+agent=$(nix build --no-link --print-out-paths .#agent)/bin/hermes
+webui=$(nix build --no-link --print-out-paths .#webui)/bin/open-webui
+python3 -B tests/runtime.py "$agent" "$webui"
+python3 -B tests/chat.py "$agent"
+nix build -L --no-link .#vm
+```
+
+The VM test uses a synthetic management link and a disposable disk. A KVM-capable builder is preferred. To try software emulation use `driver=$(nix build --no-link --print-out-paths .#vm.driver)` then `(cd "$(mktemp -d)" && "$driver/bin/nixos-test-driver")`. CI runs the VM when the builder advertises KVM. Also test the live installer with `--dry-run` and a spare UEFI machine. Never run the Disko program on a development host.

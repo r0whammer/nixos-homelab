@@ -1,0 +1,50 @@
+# Wired LAN and HTTPS
+
+The selected PCI Ethernet device matches its permanent MAC, gets the name `lan0` and uses networkd with DHCPv4 by default. It can come up after boot. IPv6 router advertisements are enabled. Neither Wi-Fi nor a generic match for virtual interfaces is configured. No network-online wait is required. A replaced NIC needs an updated MAC. No port forwards, UPnP, cloud tunnel or mDNS are needed.
+
+| Direction | Port | Policy |
+|---|---|---|
+| Inbound TCP | 22 | Admin SSH on lan0 from entered LAN CIDRs |
+| Inbound TCP | 443 | Caddy HTTPS, same restriction |
+| Loopback TCP | 18001–18099 | Hermes API with per-instance bearer key |
+| Loopback TCP | 19001–19099 | Authenticated Open WebUI |
+| Loopback TCP | 11434 | Optional CPU Ollama, disabled by default |
+| Outbound | DNS, DHCP, time, HTTPS | Host operation, updates and provider traffic |
+
+The NixOS firewall also handles established connections and necessary control traffic such as ICMPv6. New application connections over IPv6 require an explicit trusted prefix. Do not include guest networks or enable NAT between guests and the trusted subnet. Devices on a shared subnet cannot be distinguished by VLAN after routing or source NAT. Use UniFi inter-VLAN rules as a second boundary. For a future routed UniFi VPN, add a separately reviewed source CIDR on the actual receiving interface and test from both VPN and guest Wi-Fi.
+
+## UniFi
+
+1. In Network → Clients find the recorded wired MAC. Open its settings, enable Fixed IP, select an unused address in the intended network, save, then renew with `sudo networkctl renew lan0` or reboot. Skip the reservation if using a conflict-free static address.
+2. In Network settings find DNS Records (Policy Engine → DNS on some versions). Create a Host (A) record for `hermes.home.arpa` pointing at that address. Repeat for each member hostname. See [Ubiquiti local DNS](https://help.ui.com/hc/en-us/articles/15179064940439-UniFi-DNS-Records-and-Local-Hostnames).
+3. Distribute the local resolver through DHCP. Verify `nslookup hermes.home.arpa`. Check private DNS or browser DNS-over-HTTPS overrides if the result differs between clients.
+
+## Before DNS
+
+From a trusted laptop, verify the host key against the installer. This SSH tunnel is for the primary WebUI during setup. Use the browser's localhost origin only. The Secure cookie setting may require a browser supporting secure localhost or the HTTPS method below. No credentials travel over plaintext LAN HTTP.
+
+```bash
+ssh -N -L 127.0.0.1:8080:127.0.0.1:19001 trent@SERVER_IP
+```
+
+Open `http://localhost:8080`. Alternatively temporarily map `SERVER_IP hermes.home.arpa` in the client's hosts file and use normal HTTPS after installing the CA. Never bypass certificate warnings.
+
+## Trust only the public root
+
+From a POSIX terminal with verified SSH, export the certificate and compare the remote and local SHA256 fingerprints. On Windows use WSL or Git Bash to avoid output encoding changes.
+
+```bash
+ssh trent@SERVER_IP 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' > hermes-root.crt
+ssh trent@SERVER_IP 'sudo openssl x509 -in /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -noout -fingerprint -sha256'
+openssl x509 -in hermes-root.crt -noout -fingerprint -sha256
+curl --cacert hermes-root.crt --resolve hermes.home.arpa:443:SERVER_IP https://hermes.home.arpa/health
+```
+
+Transfer **only** `hermes-root.crt` over a trusted channel. Installing a CA grants trust for certificates it issues across sites. Remove it if the server is compromised. Never send `root.key`, the Caddy directory or a backup to client devices.
+
+- Windows current user, in PowerShell run `certutil.exe -user -addstore Root .\hermes-root.crt` ([Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/certutil)).
+- [Android](https://support.google.com/pixelphone/answer/2844832) → Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate. Select the verified file. Some apps ignore user roots.
+- [iOS/iPadOS](https://support.apple.com/102390) → open the file, install the downloaded profile under Settings → General → VPN & Device Management. Then enable full trust in General → About → Certificate Trust Settings.
+- Debian/Ubuntu Linux run `sudo install -m644 hermes-root.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`. On NixOS set `security.pki.certificateFiles = [ ./hermes-root.crt ];` and rebuild the client. Browser-specific trust stores may need a separate import under Authorities.
+
+Restart browsers and verify the exact member URL and its certificate.

@@ -1,0 +1,82 @@
+{
+  description = "Wired family Hermes appliance";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    disko = {
+      url = "github:nix-community/disko/latest";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    hermes.url = "github:NousResearch/hermes-agent";
+  };
+  outputs =
+    {
+      nixpkgs,
+      disko,
+      hermes,
+      ...
+    }:
+    let
+      system = "x86_64-linux";
+      pkgs = nixpkgs.legacyPackages.${system};
+      agent = hermes.packages.${system}.minimal.override {
+        extraDependencyGroups = [
+          "anthropic"
+          "sms"
+        ];
+      };
+      host = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inheritSettings = (import ./hosts/hermes/machine.nix).settings;
+          inherit agent;
+        };
+        modules = [
+          disko.nixosModules.disko
+          ./hosts/hermes
+        ];
+      };
+    in
+    {
+      nixosConfigurations.hermes = host;
+      devShells.${system}.default = pkgs.mkShellNoCC {
+        packages = with pkgs; [
+          nixfmt
+          statix
+          deadnix
+          shellcheck
+          gitleaks
+          python3
+          openssh
+        ];
+      };
+      checks.${system}.safety =
+        pkgs.runCommand "homelab-safety"
+          {
+            nativeBuildInputs = with pkgs; [
+              gitMinimal
+              gnutar
+              python3
+              openssh
+              shellcheck
+            ];
+          }
+          ''
+            cd ${./.}
+            for script in scripts/*.sh; do bash -n "$script"; done
+            shellcheck -x scripts/*.sh
+            python3 -B -m unittest discover -s tests
+            touch "$out"
+          '';
+      packages.${system} = {
+        inherit agent;
+        vm = import ./tests/vm.nix {
+          inherit pkgs agent;
+          inherit (import ./hosts/hermes/machine.nix) settings;
+        };
+        webui = host.pkgs.open-webui;
+        system = host.config.system.build.toplevel;
+        provision = host.config.system.build.destroyFormatMount;
+      };
+      formatter.${system} = pkgs.nixfmt;
+    };
+}

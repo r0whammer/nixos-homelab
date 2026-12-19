@@ -1,0 +1,14 @@
+/local/
+/result*
+.env
+.env.*
+!*.env.example
+*.key
+*.pem
+*.p12
+*.age
+id_*
+*.db*
+__pycache__/
+*.pyc
+.direnv/
