@@ -22,16 +22,28 @@ workspace.mkdir(exist_ok=True)
 os.chdir(workspace)
 provider = json.loads((credentials / "provider").read_text())
 room = os.environ.get("ROOM")
-if room:
-    provider = dict(model=dict(provider="custom", default=os.environ["ROOM_MODEL"],
-                    base_url="http://127.0.0.1:11434/v1", api_mode="chat_completions",
-                    context_length=16384, key_env="HOMELAB_MODEL_KEY"), variable="HOMELAB_MODEL_KEY", key="ollama")
+local_model = os.environ.get("ROOM_MODEL")
+fallback = []
+if local_model:
+    if int(os.environ["ROOM_CONTEXT"]) < 64000:
+        raise SystemExit("Hermes requires a local context of at least 64000")
+    endpoint = "http://127.0.0.1:11434/v1"
+    os.environ["HOMELAB_OLLAMA_KEY"] = "ollama"
+    local = dict(provider="custom", base_url=endpoint, api_mode="chat_completions",
+                 context_length=int(os.environ["ROOM_CONTEXT"]), key_env="HOMELAB_OLLAMA_KEY")
+    if room or provider["model"].get("default") == "unconfigured":
+        provider = dict(model=dict(local, default=local_model))
+    elif provider["model"].get("base_url") != endpoint:
+        fallback = [dict(local, model=local_model)]
+elif room:
+    raise SystemExit("Room requires local inference")
 model = provider["model"]
 if provider.get("variable"):
     os.environ[provider["variable"]] = provider["key"]
 os.environ["API_SERVER_KEY"] = key
 policy = {
     "model": model,
+    "fallback_providers": fallback,
     "plugins": {"enabled": ["household"]},
     "tools": {"tool_search": {"enabled": "off"}},
     "webapp": dict(enabled=True, host="127.0.0.1", port=int(os.environ["WEB_PORT"]),

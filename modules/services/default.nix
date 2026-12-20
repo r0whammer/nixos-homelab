@@ -109,7 +109,8 @@ let
                 HERMES_MANAGED = "nixos";
                 MEMBER = i.login;
                 ROOM = if i.room == null then "" else i.room;
-                ROOM_MODEL = s.roomModel;
+                ROOM_MODEL = if s.localInference then s.roomModel else "";
+                ROOM_CONTEXT = toString s.roomContext;
                 WEB_DOMAIN = i.domain;
                 WEB_PORT = i.web;
                 HERMES_POLICY = "${./policy.py}";

@@ -34,6 +34,8 @@ def check(data):
     if primary and (status(443, "/", domain=data["domain"], context=context) != 200
                     or status(443, "/api/status", domain=data["domain"], context=context) != 404):
         raise RuntimeError("Check the private sign-in landing page")
+    if data.get("localInference") and status(11434, "/api/tags") != 200:
+        raise RuntimeError("Local inference unavailable")
     keys = set()
     for name, slot in data["members"].items():
         login = primary if name == data["admin"] else name
@@ -53,14 +55,12 @@ def check(data):
                 or status(443, "/household/1", domain=domain, context=context) != 401
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
-        if name in data.get("rooms", {}):
-            continue
         provider = json.loads((cred / "provider").read_text())
         if provider.get("auth") == "chatgpt":
             if not Path(f"/var/lib/hermes-{name}/.hermes/auth.json").exists():
                 print(name, "ChatGPT sign-in missing: run configure-secrets.sh", name)
         elif "key" not in provider:
-            print(name, "provider deferred")
+            print(name, "local model" if data.get("localInference") else "provider deferred")
 
 
 if __name__ == "__main__":

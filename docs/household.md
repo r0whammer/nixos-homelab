@@ -70,8 +70,12 @@ In the root-only machine settings, `rooms` maps existing dedicated member IDs to
 room using a fresh member slot with deferred provider and a unique password. Avoid repurposing
 a personal home with existing provider credentials. Change settings before giving anyone access,
 validate, and deploy. Rooms always use the loopback Ollama model selected by `roomModel`.
+With local inference enabled, personal accounts without a configured provider also
+use this model. Personal cloud accounts keep their provider and use the local model
+for failures eligible for Hermes fallback. This can send personal context to the
+server's model process. It does not make a personal chat visible to the rooms.
 No inference port is exposed to the LAN. Room assistants share a model process, not history.
-Requests run one at a time. For diagnostics run `ollama list` and `ollama ps`.
+Requests run one at a time with a 65,536-token context. Keep both the model and server above the 64,000-token minimum. For diagnostics run `ollama list` and `ollama ps`.
 
 Room accounts can use public HTTPS and DNS. `roomLans` selects trusted management networks
 and `roomWebPorts` selects allowed TCP ports (defaults 80, 443 and 8123). Changes require a

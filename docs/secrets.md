@@ -1,6 +1,6 @@
 # Credentials and providers
 
-Use SSH and run `sudo bash /etc/nixos/scripts/configure-secrets.sh trent`. Choose `openrouter` with a provider/model slug, `openai` or `anthropic` with that provider's model ID, or `custom` with an HTTPS OpenAI-compatible base including `/v1`. Supply the key only at the hidden prompt. Choose `defer` to clear the active provider and keep the API and UI available. No paid account or model download is required to boot. A working backend is needed to answer messages.
+Use SSH and run `sudo bash /etc/nixos/scripts/configure-secrets.sh trent`. Choose `openrouter` with a provider/model slug, `openai` or `anthropic` with that provider's model ID, or `custom` with an HTTPS OpenAI-compatible base including `/v1`. Supply the key only at the hidden prompt. Choose `defer` to clear the configured provider. When local inference is enabled this selects the shared local model. No paid account or model download is required to boot. A working backend is needed to answer messages.
 
 ## ChatGPT subscription (no API billing)
 

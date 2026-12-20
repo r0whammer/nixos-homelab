@@ -20,6 +20,7 @@
   ];
   approvers = [ ];
   roomModel = "qwen3:4b-instruct-2507-q4_K_M";
+  roomContext = 65536; # Pinned Hermes requires at least 64,000 tokens.
   static = null;
   # Installer overrides: Wi-Fi fallback { ssid, mac } and console password login.
   wifi = null;

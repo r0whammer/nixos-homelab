@@ -101,6 +101,7 @@ pkgs.testers.runNixOSTest {
     server.wait_for_open_port(18001, addr="127.0.0.1")
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("python3 ${../scripts/probe.py}")
+    server.succeed("grep -Fq 127.0.0.1:11434/v1 /var/lib/hermes-sam/.hermes/config.yaml && grep -Eq 'context_length[^0-9]+65536' /var/lib/hermes-sam/.hermes/config.yaml")
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} propose")
     server.succeed("runuser -u hermes-trent -- python3 ${./household_vm.py} check")
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} approve")
