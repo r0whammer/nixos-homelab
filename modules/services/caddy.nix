@@ -54,7 +54,7 @@
             extraConfig = ''
               tls internal
               @blocked {
-                not path / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/analytics/usage /api/sessions /api/sessions/*
+                not path / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/auth/ws-ticket /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/analytics/usage /api/sessions /api/sessions/*
               }
               respond @blocked 403
               @readOnly {

@@ -7,14 +7,14 @@ import ssl
 import time
 
 
-def status(port, path, key=None, domain=None, context=None):
+def status(port, path, key=None, domain=None, context=None, method="GET"):
     if domain:
         conn = HTTPSConnection(domain, port, timeout=5, context=context)
         conn._create_connection = lambda *a, **kw: socket.create_connection(("127.0.0.1", port), 5)
     else:
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        conn.request("GET", path, headers={"Authorization": "Bearer " + key} if key else {})
+        conn.request(method, path, headers={"Authorization": "Bearer " + key} if key else {})
         response = conn.getresponse()
         if path == "/api/status" and response.status == 200:
             info = json.load(response)
@@ -41,6 +41,7 @@ def check(data):
         if (status(18000 + slot, "/v1/models") not in (401, 403)
                 or status(18000 + slot, "/v1/models", key) != 200
                 or status(443, "/api/status", domain=domain, context=context) != 200
+                or status(443, "/api/auth/ws-ticket", domain=domain, context=context, method="POST") != 401
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
         provider = json.loads((cred / "provider").read_text())

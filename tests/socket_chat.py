@@ -4,7 +4,18 @@ import sys
 import socket
 from websockets.sync.client import connect
 
-port, domain, cookies, ticket = json.load(sys.stdin)
+port, domain, cookies, ticket, native_ticket = json.load(sys.stdin)
+with connect("ws://" + domain + "/api/ws?ticket=" + native_ticket,
+             sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
+             additional_headers={"X-Forwarded-Proto": "https"}) as native:
+    native.send(json.dumps(dict(jsonrpc="2.0", id=1, method="setup.status", params={})))
+    while True:
+        reply = json.loads(native.recv(timeout=15))
+        if reply.get("id") == 1:
+            assert "provider_configured" in reply.get("result", {})
+            break
+
+
 with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
              origin="https://" + domain, additional_headers={"Cookie": cookies, "X-Forwarded-Proto":"https"},
              subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + ticket]) as ws:

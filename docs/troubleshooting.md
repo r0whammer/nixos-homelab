@@ -59,3 +59,10 @@ If only the bootloader was damaged after an otherwise successful install, try `s
 ## Hermes shows 100% and waits at setup
 
 The startup bar tracks the gateway. Chat also requires a configured model. Run `sudo bash /etc/nixos/scripts/healthcheck.sh`. If the provider is deferred, use `sudo bash /etc/nixos/scripts/configure-secrets.sh admin` with your actual member ID. Choose option 1 for ChatGPT, authorize on your own device and finish the model selection in the terminal. The managed server rejects browser configuration writes. Reload the site after the restart. The client needs setup.status and setup.runtime_check on the authenticated chat socket. Both are exercised by tests/socket_chat.py.
+
+## Mobile app rejects a saved password
+
+If the dashboard accepts the password, check the chat ticket route before resetting it.
+The native app needs an authenticated POST to `/api/auth/ws-ticket` before opening
+`/api/ws`. The deployment probe expects HTTP 401 without a session. A 403 can indicate
+a proxy rule blocking the route. Keep tickets, cookies and WebSocket query strings out of logs.

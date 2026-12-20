@@ -102,11 +102,12 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         data = reply.read()
     assert b"local-fixture-answer" in data and b"[DONE]" in data
     cookies = login(web, base.name, password)
+    native_ticket = web_request(web, base.name, "/api/auth/ws-ticket", cookies, {})[1]["ticket"]
     ticket = web_request(web, base.name, "/api/webapp/socket-ticket?socket=gateway", cookies, {})[1]["ticket"]
     python = next(line.split("'")[1] for line in Path(sys.argv[1]).read_text().splitlines()
                   if line.startswith("export HERMES_PYTHON="))
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
-                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket]), text=True, check=True, timeout=100)
+                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=100)
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
