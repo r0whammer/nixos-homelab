@@ -1,4 +1,9 @@
-{ lib, inheritSettings, ... }:
+{
+  lib,
+  pkgs,
+  inheritSettings,
+  ...
+}:
 let
   s = inheritSettings;
   inherit (s) wifi;
@@ -44,7 +49,7 @@ in
           enable = true;
           interfaces = [ "wifi0" ];
           # Root-only runtime file written by the installer, never in the Nix store.
-          secretsFile = "/var/lib/homelab/wifi.conf";
+          secretsFile = "/var/lib/homelab-wifi/psk.conf";
           networks.fallback = {
             inherit (wifi) ssid;
             pskRaw = "ext:psk_fallback";
@@ -56,6 +61,21 @@ in
         };
   };
   services.resolved.enable = true;
+  # wpa_supplicant runs as its own user and the installer cannot know that group's id.
+  # Its sandbox bind-mounts the PSK read-only, so fix ownership from a separate unit
+  # that runs before every start: readable by root and wpa_supplicant only.
+  systemd.services.homelab-wifi-secret = lib.mkIf (wifi != null) {
+    description = "Make the Wi-Fi fallback PSK readable by wpa_supplicant only";
+    before = [ "wpa_supplicant-wifi0.service" ];
+    requiredBy = [ "wpa_supplicant-wifi0.service" ];
+    serviceConfig.Type = "oneshot";
+    path = [ pkgs.coreutils ];
+    script = ''
+      chown root:wpa_supplicant /var/lib/homelab-wifi /var/lib/homelab-wifi/psk.conf
+      chmod 0750 /var/lib/homelab-wifi
+      chmod 0640 /var/lib/homelab-wifi/psk.conf
+    '';
+  };
   # The console shows current addresses and refreshes when they change.
   services.getty.helpLine = lib.mkAfter ''
 

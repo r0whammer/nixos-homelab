@@ -293,7 +293,8 @@ def verify_target(data):
     extra = ""
     if data.get("wifi"):
         extra += (f"grep -Fxq 'PermanentMACAddress={data['wifi']['mac']}' systemd/network/11-wifi.link; "
-                  "test -s /var/lib/homelab/wifi.conf; ")
+                  "test -s /var/lib/homelab-wifi/psk.conf; "
+                  "test -e systemd/system/homelab-wifi-secret.service; ")
     if data.get("console"):
         extra += "test -s /var/lib/homelab/console-password; "
     network = "Address=" + data["static"]["address"] if data.get("static") else "DHCP=ipv4"
@@ -331,7 +332,7 @@ def install(data, tree, provider, nics, psk, console):
     shutil.copytree(Path.cwd(), "/mnt/etc/nixos")
     configure(Path("/mnt/var/lib/homelab/secrets") / admin, provider)
     if data.get("wifi"):
-        write_secret(Path("/mnt/var/lib/homelab/wifi.conf"), "psk_fallback=" + psk)
+        write_secret(Path("/mnt/var/lib/homelab-wifi/psk.conf"), "psk_fallback=" + psk)
     if console:
         write_secret(Path("/mnt/var/lib/homelab/console-password"), console)
     ssh = Path("/mnt/etc/ssh")
