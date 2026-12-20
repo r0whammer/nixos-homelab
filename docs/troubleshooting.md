@@ -85,3 +85,12 @@ across retries so a previously accepted prompt cannot run twice under a new ID.
 The built-in Hermes conversation also uses `profiles.list` to locate its chat
 within the member’s own gateway. Each family member has a separate OS user and
 Hermes home. Profile creation and switching remain blocked.
+
+The mobile Model sheet lists providers from `model.options` and reads Fast,
+reasoning and the approval mode with `config.get`. A new chat also loads
+`commands.catalog`. Those reads stay available. `config.get` for `full`,
+`profile` or any other key remains disabled, and `config.set` stays blocked.
+Model changes still go through `session.mutate`. If the sheet shows “Disabled
+on this family server” and “No models to show”, reconnect after confirming
+`model.options` and those sheet reads are allowed. The browser picker uses
+`/api/model/options`.

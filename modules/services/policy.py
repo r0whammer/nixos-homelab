@@ -25,8 +25,11 @@ session.history session.messages session.events.since session.title session.usag
 session.activate session.archive session.branch session.branch_stored session.branch_whole
 session.interrupt session.context_breakdown session.control.read session.compress
 prompt.submit prompt.cancel prompt.history.list prompt.history.add prompt.suggestion
-prompt.replace_queued prompt.resume_queue prompt.steer_queued model.options
+prompt.replace_queued prompt.resume_queue prompt.steer_queued model.options commands.catalog
 """.split())
+# The mobile model sheet reads these values. Other config.get keys include the
+# full config, the Hermes home path, and the custom prompt.
+SAFE_CONFIG_READS = {"fast", "reasoning", "approvals.mode", "approval_mode"}
 queue = _WSDispatchLanes.queue_request
 
 
@@ -70,6 +73,16 @@ async def chat_only(self, req, **kwargs):
     if method == "prompt.submit" and isinstance(params, dict) and params.get("attachments"):
         method = None
     if method == "session.mutate" and isinstance(req.get("params"), dict) and req["params"].get("operation") in ("archive", "rename", "compress", "rewind", "branch"):
+        return await queue(self, req, **kwargs)
+    if method == "commands.catalog":
+        # Skill discovery follows cwd. Keep only the session and profile selectors.
+        req["params"] = {k: v for k, v in params.items() if k in ("session_id", "profile")} if isinstance(params, dict) else {}
+    if method == "config.get":
+        key = params.get("key") if isinstance(params, dict) else None
+        if key not in SAFE_CONFIG_READS:
+            error = self.error(-32601, "Disabled on this family server", req.get("id") if isinstance(req, dict) else None)
+            return await self.reply(error, "send_failed", "policy response failed")
+        req["params"] = {k: params[k] for k in ("key", "session_id", "profile") if k in params}
         return await queue(self, req, **kwargs)
     if not isinstance(method, str) or method not in ALLOWED:
         error = self.error(-32601, "Disabled on this family server", req.get("id") if isinstance(req, dict) else None)

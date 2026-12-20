@@ -22,6 +22,14 @@ def exercise_chat(ws, client):
         assert len(roster) == 1
         assert rpc("profiles.create", name="blocked")["error"]["code"] == -32601
     assert rpc("config.set")["error"]["code"] == -32601
+    assert rpc("config.get", key="full")["error"]["code"] == -32601
+    assert rpc("config.get", key="profile")["error"]["code"] == -32601
+    catalog = rpc("model.options", explicit_only=True)
+    assert any(row.get("models") for row in catalog.get("result", {}).get("providers", [])), catalog.get("error")
+    commands = rpc("commands.catalog")
+    assert "result" in commands, commands.get("error")
+    for key in ("fast", "reasoning", "approvals.mode"):
+        assert "value" in rpc("config.get", key=key).get("result", {}), key
     for method, field in [("setup.status", "provider_configured"), ("setup.runtime_check", "ok")]:
         frame = rpc(method)
         assert field in frame.get("result", {}), (method, frame.get("error"))
