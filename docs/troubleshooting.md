@@ -94,3 +94,12 @@ Model changes still go through `session.mutate`. If the sheet shows “Disabled
 on this family server” and “No models to show”, reconnect after confirming
 `model.options` and those sheet reads are allowed. The browser picker uses
 `/api/model/options`.
+
+Session Details fills the context breakdown from `session.context_breakdown`.
+The Usage row reads `session.account_usage` and `session.stats`. Those session
+reads stay available. The same “Disabled on this family server” text is the
+family socket refusing a method that is not classified for chat. After a Hermes
+update, rerun `tests/chat.py`. It compares the pinned gateway inventory with
+`modules/services/gateway_policy.py` and fails until every new method is
+recorded. Classify a new chat read there. Leave host, vault, billing and
+configuration writes disabled.

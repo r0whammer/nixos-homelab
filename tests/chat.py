@@ -13,6 +13,7 @@ import subprocess
 import os
 import socketserver
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/services"))
+import gateway_policy
 import ledger
 
 
@@ -151,8 +152,11 @@ with fixture_home() as directory, ExitStack() as stack:
     ticket = web_request(web, base.name, "/api/webapp/socket-ticket?socket=gateway", cookies, {})[1]["ticket"]
     python = next(line.split("'")[1] for line in Path(sys.argv[1]).read_text().splitlines()
                   if line.startswith("export HERMES_PYTHON="))
+    discovered = set(json.loads(subprocess.check_output(
+        [python, "-I", Path(__file__).with_name("gateway_inventory.py"), "--python", python], text=True)))
+    assert discovered == gateway_policy.METHODS, sorted(discovered ^ gateway_policy.METHODS)
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
-                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=100)
+                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=160)
     assert getattr(local, "project_ok", False), (getattr(local, "project_checked", False), "project routing")
     assert server.workspace_seen and local.workspace_seen
     assert local.calls and all(valid for valid, _ in local.calls)

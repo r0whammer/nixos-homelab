@@ -59,7 +59,7 @@ nix build -L --no-link .#vm
 
 The VM test uses a synthetic management link and a disposable disk. A KVM-capable builder is preferred. To try software emulation use `driver=$(nix build --no-link --print-out-paths .#vm.driver)` then `(cd "$(mktemp -d)" && "$driver/bin/nixos-test-driver")`. CI runs the VM when the builder advertises KVM. Also test the live installer with `--dry-run` and a spare UEFI machine. Never run the Disko program on a development host.
 
-The Hermes wrapper takes its release version from the locked upstream pyproject.toml. Check the version returned by /api/status after upgrades. A 0.0.0 stamp can cause mobile clients to reject a working gateway.
+The Hermes wrapper takes its release version from the locked upstream pyproject.toml. Check the version returned by /api/status after upgrades. A 0.0.0 stamp can cause mobile clients to reject a working gateway. After changing the Hermes lock, rerun `tests/chat.py` and refresh `modules/services/gateway_policy.py` from the pinned gateway methods before deploying. A new method stays disabled until it is classified.
 
 After enabling `pascalInference`, reboot once so Nouveau unloads. Then confirm `nvidia-smi` and, after a local prompt, `ollama ps` showing GPU placement. Ollama waits for the NVIDIA driver at startup. Personal file tools use `/workspace`, which is the member's `/var/lib/work-MEMBER` directory.
 

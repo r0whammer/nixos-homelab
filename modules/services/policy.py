@@ -3,10 +3,15 @@ import asyncio
 import os
 import re
 import sys
+from pathlib import Path
 from agent import prompt_builder
 from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
 
+# Isolated mode omits this file's directory, so load the classification beside it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gateway_policy
+sys.path.pop(0)
 sys.path.insert(0, os.environ["HOUSEHOLD_PLUGIN"])
 import project_space
 import home_guide
@@ -26,15 +31,6 @@ def sandbox_hints():
 
 prompt_builder._local_host_hints = sandbox_hints
 
-ALLOWED = set("""
-profiles.list runtime.describe client.capabilities setup.status setup.runtime_check onboarding.state
-session.create session.resume session.list session.active_list session.info session.status
-session.history session.messages session.events.since session.title session.usage session.close
-session.activate session.archive session.branch session.branch_stored session.branch_whole
-session.interrupt session.context_breakdown session.control.read session.compress
-prompt.submit prompt.cancel prompt.history.list prompt.history.add prompt.suggestion
-prompt.replace_queued prompt.resume_queue prompt.steer_queued model.options commands.catalog
-""".split())
 # The mobile model sheet reads these values. Other config.get keys include the
 # full config, the Hermes home path, and the custom prompt.
 SAFE_CONFIG_READS = {"fast", "reasoning", "approvals.mode", "approval_mode"}
@@ -116,7 +112,11 @@ async def chat_only(self, req, **kwargs):
             return await self.reply(error, "send_failed", "policy response failed")
         req["params"] = {k: params[k] for k in ("key", "session_id", "profile") if k in params}
         return await queue(self, req, **kwargs)
-    if not isinstance(method, str) or method not in ALLOWED:
+    if method in gateway_policy.NARROW:
+        keep = gateway_policy.NARROW[method]
+        req["params"] = {k: v for k, v in params.items() if k in keep} if isinstance(params, dict) else {}
+    # Personal project calls return above after the path rewrite. A fall-through stays disabled.
+    if not isinstance(method, str) or not gateway_policy.allowed(method):
         error = self.error(-32601, "Disabled on this family server", req.get("id") if isinstance(req, dict) else None)
         return await self.reply(error, "send_failed", "policy response failed")
     return await queue(self, req, **kwargs)

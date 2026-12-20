@@ -59,6 +59,18 @@ def exercise_chat(ws, client):
         state = changed["result"]
         back = switch(dict(model="fixture", provider="custom"), "select-primary")
         assert back["result"]["provider"] == "custom:home-primary"
+    stats = rpc("session.stats", session_id=session, profile="default", api_key="blocked")
+    assert stats.get("error", {}).get("code") != -32601, stats
+    account = rpc("session.account_usage", session_id=session, base_url="https://example.invalid")
+    assert account.get("error", {}).get("code") != -32601, account
+    if "result" in account:
+        assert isinstance(account["result"].get("lines"), list), account
+    transcript = rpc("session.transcript", session_id=session, subagent_id="other")
+    assert transcript.get("error", {}).get("code") != -32601, transcript
+    assert rpc("usage.bars").get("error", {}).get("code") != -32601
+    assert rpc("insights.get", days=7).get("error", {}).get("code") != -32601
+    assert rpc("shell.exec", command="id")["error"]["code"] == -32601
+    assert rpc("session.delete", session_id=session)["error"]["code"] == -32601
     assert "result" in rpc("projects.set_active", id=None)
     general = rpc("session.create", source="gui")
     assert general["result"]["info"]["cwd"].endswith("/general")

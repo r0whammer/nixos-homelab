@@ -7,6 +7,12 @@
 }:
 let
   s = inheritSettings;
+  # The gateway starts policy.py in isolated mode, so its classification file must sit beside it.
+  policy = pkgs.runCommand "hermes-chat-policy" { } ''
+    mkdir -p "$out"
+    cp ${./policy.py} "$out/policy.py"
+    cp ${./gateway_policy.py} "$out/gateway_policy.py"
+  '';
   instances = lib.mapAttrsToList (name: slot: {
     inherit name;
     room = s.rooms.${name} or null;
@@ -124,7 +130,7 @@ let
                 ROOM_CONTEXT = toString s.roomContext;
                 WEB_DOMAIN = i.domain;
                 WEB_PORT = i.web;
-                HERMES_POLICY = "${./policy.py}";
+                HERMES_POLICY = "${policy}/policy.py";
                 HOUSEHOLD_PLUGIN = "${./household}";
                 API_SERVER_HOST = "127.0.0.1";
                 API_SERVER_PORT = i.api;
