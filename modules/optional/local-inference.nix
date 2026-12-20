@@ -11,8 +11,9 @@ let
     if gpu then
       ''
         set -eu
-        for _ in $(${pkgs.coreutils}/bin/seq 1 90); do
-          if ${lib.getExe' config.hardware.nvidia.package.bin "nvidia-smi"} >/dev/null 2>&1; then
+        for _ in $(${pkgs.coreutils}/bin/seq 1 120); do
+          if [ -c /dev/nvidiactl ] && [ -c /dev/nvidia0 ] &&
+            ${pkgs.coreutils}/bin/timeout 2 ${lib.getExe' config.hardware.nvidia.package.bin "nvidia-smi"} >/dev/null 2>&1; then
             exit 0
           fi
           ${pkgs.coreutils}/bin/sleep 1
@@ -58,5 +59,12 @@ in
     openFirewall = false;
   };
   # First boot can start Ollama before the NVIDIA devices exist, which sticks on CPU.
-  systemd.services.ollama.serviceConfig.ExecStartPre = lib.mkIf gpu [ waitForNvidia ];
+  systemd.services.ollama = lib.mkIf gpu {
+    serviceConfig = {
+      ExecStartPre = [ waitForNvidia ];
+      TimeoutStartSec = "3min";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
+  };
 }
