@@ -13,6 +13,10 @@ config = Path(os.environ["HERMES_HOME"])
 config.mkdir(exist_ok=True)
 for directory in ("cron", "sessions", "logs", "memories", "plugins", "skills"):
     (config / directory).mkdir(exist_ok=True)
+plugin = config / "plugins/household"
+if plugin.is_symlink():
+    plugin.unlink()
+plugin.symlink_to(os.environ["HOUSEHOLD_PLUGIN"], target_is_directory=True)
 workspace = home / "workspace"
 workspace.mkdir(exist_ok=True)
 os.chdir(workspace)
@@ -23,9 +27,11 @@ if provider.get("variable"):
 os.environ["API_SERVER_KEY"] = key
 policy = {
     "model": model,
+    "plugins": {"enabled": ["household"]},
+    "tools": {"tool_search": {"enabled": "off"}},
     "webapp": dict(enabled=True, host="127.0.0.1", port=int(os.environ["WEB_PORT"]),
                    public_url="https://" + os.environ["WEB_DOMAIN"]),
-    "platform_toolsets": {platform: ["memory"] for platform in ("cli", "api_server")},
+    "platform_toolsets": {platform: ["memory", "household"] for platform in ("cli", "api_server")},
     "agent": {"disabled_toolsets": [
         "terminal", "file", "browser", "web", "code_execution", "delegation",
         "cronjob", "skills", "connections", "mcp", "session_search",

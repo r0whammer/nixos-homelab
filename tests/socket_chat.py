@@ -16,6 +16,10 @@ with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0
                 return frame
 
     assert rpc("config.set")["error"]["code"] == -32601
+    for method, field in [("setup.status", "provider_configured"), ("setup.runtime_check", "ok")]:
+        frame = rpc(method)
+        assert field in frame.get("result", {}), (method, frame.get("error"))
+    print("Both native startup readiness checks answered")
     created = rpc("session.create", source="gui", toolsets=["terminal"])
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]

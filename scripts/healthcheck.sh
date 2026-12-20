@@ -5,6 +5,9 @@ systemctl is-active --quiet sshd
 systemctl is-active --quiet caddy
 systemctl is-active --quiet systemd-networkd
 systemctl is-active --quiet nftables
+systemctl is-active --quiet household
+for _ in {1..10}; do [[ -S /run/household/requests.sock ]] && break; sleep 1; done
+[[ -S /run/household/requests.sock ]] || fail "Missing household socket."
 sshd -T -f /etc/ssh/sshd_config | grep -ix 'passwordauthentication no'
 [[ $(df --output=pcent / | tail -1 | tr -dc 0-9) -lt 90 ]] || fail "Root filesystem >=90% full."
 ip -br address show lan0

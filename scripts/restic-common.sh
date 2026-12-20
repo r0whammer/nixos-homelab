@@ -14,8 +14,8 @@ collect() {
 }
 if [[ $scope == all ]]; then
   for member in $(jq -r '.members|keys[]' "$machine"); do collect "$member"; done
-  paths+=(/var/lib/caddy)
-  units+=(caddy.service)
+  paths+=(/var/lib/caddy /var/lib/household)
+  units+=(caddy.service household.service)
 else
   check_member "$scope"
   collect "$scope"

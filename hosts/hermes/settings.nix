@@ -6,6 +6,7 @@
   domain = "hermes.home.arpa";
   timezone = "America/New_York";
   locale = "en_US.UTF-8";
+  localHomeAssistant = false;
   localInference = false;
   static = null;
   # Installer overrides: Wi-Fi fallback { ssid, mac } and console password login.

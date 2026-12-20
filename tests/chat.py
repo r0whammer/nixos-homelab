@@ -11,6 +11,10 @@ from urllib import request
 
 from runtime import configure, free_port, start, login, password_hash, web_request
 import subprocess
+import os
+import socketserver
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/services"))
+import ledger
 
 
 class Model(BaseHTTPRequestHandler):
@@ -22,15 +26,29 @@ class Model(BaseHTTPRequestHandler):
         self.server.calls.append((self.headers.get("Authorization") == "Bearer " + self.server.token,
                                   [tool["function"]["name"] for tool in body.get("tools", [])]))
         answer = {"role": "assistant", "content": "local-fixture-answer"}
+        finish = "stop"
+        if "household" in self.server.calls[-1][1]:
+            if any(m.get("role") == "tool" and "possible conflict" in str(m.get("content"))
+                   for m in body["messages"]):
+                self.server.saw_conflict = True
+            elif not self.server.requested:
+                self.server.requested = True
+                finish = "tool_calls"
+                function = dict(name="household", arguments=json.dumps(dict(
+                    operation="check", entity="light.porch", area="porch", time="22:00", action="on")))
+                tool = dict(type="function", id="call_house", function=function)
+                if body.get("stream"):
+                    tool["index"] = 0
+                answer = dict(role="assistant", content=None, tool_calls=[tool])
         response = dict(id="chatcmpl-local", model="fixture", created=1)
         if body.get("stream"):
             chunks = [dict(**response, object="chat.completion.chunk", choices=[
-                dict(index=0, delta=delta, finish_reason=reason)]) for delta, reason in [(answer, None), ({}, "stop")]]
+                dict(index=0, delta=delta, finish_reason=reason)]) for delta, reason in [(answer, None), ({}, finish)]]
             data = "".join("data: " + json.dumps(chunk) + "\n\n" for chunk in chunks) + "data: [DONE]\n\n"
             mime = "text/event-stream"
         else:
             data = json.dumps(dict(**response, object="chat.completion", choices=[
-                dict(index=0, message=answer, finish_reason="stop")]))
+                dict(index=0, message=answer, finish_reason=finish)]))
             mime = "application/json"
         self.send_response(200)
         self.send_header("Content-Type", mime)
@@ -43,6 +61,25 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Model))
     server.token = secrets.token_hex(32)
     server.calls = []
+    server.requested = server.saw_conflict = False
+    address = str(Path(directory) / "requests.sock")
+    service = stack.enter_context(socketserver.UnixStreamServer(address, ledger.Handler))
+    service.members = {str(os.getuid()): "tester"}
+    dbpath = Path(directory) / "ledger"
+    with ledger.connect(dbpath) as db:
+        ledger.handle(db, "sam", dict(operation="propose", entity="light.porch", area="porch",
+                                      time="22:00", action="off"))
+    db.close()
+
+    def serve():
+        service.db = ledger.connect(dbpath)
+        try:
+            service.serve_forever()
+        finally:
+            service.db.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    stack.callback(service.shutdown)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stack.callback(server.shutdown)
     base = Path(directory)
@@ -55,7 +92,7 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web)})
+    start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
     req = request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(),
@@ -70,7 +107,8 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                   if line.startswith("export HERMES_PYTHON="))
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies, ticket]), text=True, check=True, timeout=100)
+    assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory"}, tools
-    print("Custom provider auth, streaming and memory-only tool exposure passed")
+    assert tools == {"memory", "household"}, tools
+    print("Custom provider auth, streaming and restricted household and memory tool exposure passed")

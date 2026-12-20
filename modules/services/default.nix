@@ -85,6 +85,7 @@ let
     in
     lib.mkMerge [
       (identity a i.agentUid)
+      { users.users.${a}.extraGroups = [ "household" ]; }
       {
         systemd.services.${a} =
           lib.recursiveUpdate
@@ -102,6 +103,7 @@ let
                 WEB_DOMAIN = i.domain;
                 WEB_PORT = i.web;
                 HERMES_POLICY = "${./policy.py}";
+                HOUSEHOLD_PLUGIN = "${./household}";
                 API_SERVER_HOST = "127.0.0.1";
                 API_SERVER_PORT = i.api;
               };
@@ -114,6 +116,7 @@ in
   imports = [
     ./caddy.nix
     ./egress.nix
+    ./household.nix
   ];
 
   config = lib.mkMerge (

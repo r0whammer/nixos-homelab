@@ -68,6 +68,10 @@ pkgs.testers.runNixOSTest {
     server.wait_for_open_port(18001, addr="127.0.0.1")
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("python3 ${../scripts/probe.py}")
+    server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} propose")
+    server.succeed("runuser -u hermes-trent -- python3 ${./household_vm.py} check")
+    server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} approve")
+    server.fail("runuser -u hermes-sam -- cat /var/lib/household/requests.sqlite")
     server.fail("runuser -u hermes-sam -- cat /var/lib/hermes-trent/.hermes/config.yaml")
     server.fail("runuser -u hermes-sam -- curl --max-time 3 http://127.0.0.1:18001/v1/models")
     server.succeed("runuser -u hermes-sam -- touch /var/lib/hermes-sam/workspace/saved")
@@ -78,5 +82,6 @@ pkgs.testers.runNixOSTest {
     server.wait_for_unit("multi-user.target")
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("test -f /var/lib/hermes-sam/workspace/saved")
+    server.succeed("runuser -u hermes-trent -- python3 ${./household_vm.py} check")
   '';
 }

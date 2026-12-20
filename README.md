@@ -39,6 +39,10 @@ sudo bash /etc/nixos/scripts/configure-secrets.sh trent   # pick ChatGPT subscri
 3. [Copy and trust only the public CA certificate](docs/networking.md). Sign in at **https://hermes.home.arpa**. Before DNS is ready, use the [temporary hosts entry](docs/networking.md#before-dns) on the administrator's computer.
 4. Run `sudo bash /etc/nixos/scripts/add-user.sh sam`, confirm the deployment from a second SSH session, and add DNS for `sam.hermes.home.arpa`. Give Sam that URL and the login `sam` privately. [Family access](docs/family-access.md) covers additional devices, resets and removal.
 
+## Shared household requests
+
+Ask Hermes to check for conflicting daily on/off schedules before sharing a proposal. Read the [household guide](docs/household.md) for examples, privacy limits and administrator review. The Home Assistant connector is disabled until migration.
+
 ## Operations
 
 ```bash

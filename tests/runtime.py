@@ -40,6 +40,7 @@ def start(stack, base, mode, binary, port, env):
     env.update(API_SERVER_HOST="127.0.0.1", API_SERVER_PORT=str(port),
                HERMES_HOME=str(home / ".hermes"), HERMES_MANAGED="nixos",
                HERMES_POLICY=str(ROOT / "modules/services/policy.py"),
+               HOUSEHOLD_PLUGIN=str(ROOT / "modules/services/household"),
                MEMBER=base.name, WEB_DOMAIN=base.name+".home.arpa")
     env.setdefault("WEB_PORT", str(free_port()))
     args = ["gateway", "run"]

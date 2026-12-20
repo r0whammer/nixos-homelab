@@ -55,3 +55,7 @@ RECOVERY
 ```
 
 If only the bootloader was damaged after an otherwise successful install, try `sudo nixos-enter --root /mnt -c 'NIXOS_INSTALL_BOOTLOADER=1 /nix/var/nix/profiles/system/bin/switch-to-configuration boot'`. Verify the ESP and UEFI boot entry, power off and remove the USB. Revoke lost keys in every other system that trusted them. Old boot entries may still authorize them.
+
+## Hermes shows 100% and waits at setup
+
+The startup bar tracks the gateway. Chat also requires a configured model. Run `sudo bash /etc/nixos/scripts/healthcheck.sh`. If the provider is deferred, use `sudo bash /etc/nixos/scripts/configure-secrets.sh admin` with your actual member ID. Choose option 1 for ChatGPT, authorize on your own device and finish the model selection in the terminal. The managed server rejects browser configuration writes. Reload the site after the restart. The client needs setup.status and setup.runtime_check on the authenticated chat socket. Both are exercised by tests/socket_chat.py.
