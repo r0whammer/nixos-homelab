@@ -52,3 +52,22 @@ Transfer **only** `hermes-root.crt` over a trusted channel. Installing a CA gran
 - Debian/Ubuntu Linux run `sudo install -m644 hermes-root.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`. On NixOS set `security.pki.certificateFiles = [ ./hermes-root.crt ];` and rebuild the client. Browser-specific trust stores may need a separate import under Authorities.
 
 Restart browsers and verify the exact member URL and its certificate.
+
+## More sites on this server
+
+Each service gets its own name, and every name points at the server. In UniFi create one Host (A) record such as `server.home.arpa` for the server's reserved address and a CNAME per service pointing at it (or more A records if CNAME is unavailable).
+
+To publish a LAN service through Caddy, add it to `/etc/homelab/machine.json` and deploy with `sudo bash /etc/nixos/scripts/deploy.sh`:
+
+```json
+"proxies": { "ha": { "domain": "ha.home.arpa", "upstream": "http://192.168.3.76:8123" } }
+```
+
+The name must be unused and under `home.arpa`. The upstream must be a private IPv4 address and port. Caddy terminates HTTPS with the same internal CA, so devices that already trust it need nothing new. Home Assistant also rejects proxied requests until its `configuration.yaml` trusts this server:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 192.168.3.184
+```

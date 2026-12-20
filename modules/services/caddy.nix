@@ -1,4 +1,9 @@
-{ lib, instances, ... }:
+{
+  lib,
+  instances,
+  inheritSettings,
+  ...
+}:
 {
   services.caddy = {
     enable = true;
@@ -17,27 +22,39 @@
         strict_sni_host on
       }
     '';
-    virtualHosts = lib.listToAttrs (
-      map (
-        i:
-        lib.nameValuePair i.domain {
+    virtualHosts =
+      # LAN services published under their own names, e.g. Home Assistant.
+      lib.mapAttrs' (
+        _: p:
+        lib.nameValuePair p.domain {
           logFormat = null;
           extraConfig = ''
             tls internal
-            @signup path_regexp signup (?i)/signup
-            respond @signup 403
-            @foreign {
-              header Origin *
-              not header Origin https://${i.domain}
-            }
-            respond @foreign 403
-            reverse_proxy 127.0.0.1:${i.web} {
-              flush_interval -1
-              header_up -X-Hermes-*
-            }
+            reverse_proxy ${p.upstream}
           '';
         }
-      ) instances
-    );
+      ) inheritSettings.proxies
+      // lib.listToAttrs (
+        map (
+          i:
+          lib.nameValuePair i.domain {
+            logFormat = null;
+            extraConfig = ''
+              tls internal
+              @signup path_regexp signup (?i)/signup
+              respond @signup 403
+              @foreign {
+                header Origin *
+                not header Origin https://${i.domain}
+              }
+              respond @foreign 403
+              reverse_proxy 127.0.0.1:${i.web} {
+                flush_interval -1
+                header_up -X-Hermes-*
+              }
+            '';
+          }
+        ) instances
+      );
   };
 }

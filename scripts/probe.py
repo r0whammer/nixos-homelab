@@ -36,7 +36,11 @@ def check(data):
                 or status(443, "/health", domain=domain, context=context) != 200
                 or status(443, "/api/v1/auths/signup", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, signup gate and HTTPS")
-        if "key" not in json.loads((cred / "provider").read_text()):
+        provider = json.loads((cred / "provider").read_text())
+        if provider.get("auth") == "chatgpt":
+            if not Path(f"/var/lib/hermes-{name}/.hermes/auth.json").exists():
+                print(name, "ChatGPT sign-in missing: run configure-secrets.sh", name)
+        elif "key" not in provider:
             print(name, "provider deferred")
 
 

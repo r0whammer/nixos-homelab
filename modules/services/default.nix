@@ -124,5 +124,14 @@ in
     ./egress.nix
   ];
 
-  config = lib.mkMerge ([ { _module.args = { inherit instances; }; } ] ++ map member instances);
+  config = lib.mkMerge (
+    [
+      {
+        _module.args = { inherit instances; };
+        # The pinned CLI for operator sign-in (configure-secrets.sh runs it as a member's user).
+        environment.etc."hermes-agent-bin".source = "${agent}/bin/hermes";
+      }
+    ]
+    ++ map member instances
+  );
 }

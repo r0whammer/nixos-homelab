@@ -162,6 +162,42 @@ class Safety(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(path.read_text(), "psk_fallback=correct horse\n")
 
+    def test_chatgpt_provider_signs_in_as_member_and_offers_models(self):
+        import credentials
+        calls = []
+
+        def fake_run(args, **kwargs):
+            calls.append(args)
+            out = '["gpt-6-sol", "gpt-6-luna", "bad model!"]' if "-c" in args else ""
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+        with patch("credentials.sp.run", side_effect=fake_run), \
+                patch("credentials.hermes_python", return_value="/nix/store/x-env/bin/python3"), \
+                patch("builtins.input", side_effect=["", "2"]):
+            result = credentials.provider_input("trent")
+        self.assertEqual(result, {"model": {"provider": "openai-codex", "default": "gpt-6-luna"},
+                                  "auth": "chatgpt"})
+        signin = next(c for c in calls if "auth" in c)
+        self.assertEqual(signin[:4], ["runuser", "-u", "hermes-trent", "--"])
+        self.assertIn("HERMES_HOME=/var/lib/hermes-trent/.hermes", signin)
+        self.assertIn("HERMES_MANAGED=nixos", signin)
+        self.assertEqual(signin[-5:], ["add", "openai-codex", "--type", "oauth", "--no-browser"])
+        self.assertNotIn("key", result)
+        # The installer has no service user yet, so ChatGPT is deferred there.
+        with patch("builtins.input", return_value=""):
+            self.assertEqual(credentials.provider_input(), credentials.DEFERRED)
+
+    def test_proxy_validation(self):
+        ok = self.data | {"proxies": {"ha": {"domain": "ha.home.arpa", "upstream": "http://192.168.3.76:8123"}}}
+        with patch("machine.fingerprint"):
+            validate(ok)
+            for proxy in ({"domain": "hermes.home.arpa", "upstream": "http://192.168.3.76:8123"},
+                          {"domain": "ha.example.com", "upstream": "http://192.168.3.76:8123"},
+                          {"domain": "ha.home.arpa", "upstream": "http://8.8.8.8:80"},
+                          {"domain": "ha.home.arpa", "upstream": "http://ha.local:8123"}):
+                with self.assertRaises(ValueError):
+                    validate(self.data | {"proxies": {"ha": proxy}})
+
     def test_detected_lans(self):
         text4 = "3: wlan0    inet 192.168.5.209/24 brd 192.168.5.255 scope global dynamic noprefixroute wlan0\n"
         self.assertEqual(lans4(text4), [("192.168.5.0/24", "wlan0")])

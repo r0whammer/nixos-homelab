@@ -35,7 +35,7 @@ ssh trent@SERVER_IP
 sudo bash /etc/nixos/scripts/healthcheck.sh
 sudo bash /etc/nixos/scripts/password.sh trent
 # If deferred
-sudo bash /etc/nixos/scripts/configure-secrets.sh trent
+sudo bash /etc/nixos/scripts/configure-secrets.sh trent   # pick ChatGPT subscription to sign in without API billing
 ```
 
 3. [Copy and trust only the public CA certificate](docs/networking.md). Sign in at **https://hermes.home.arpa**. Before DNS is ready, use the [SSH tunnel](docs/networking.md#before-dns) on the administrator's computer.

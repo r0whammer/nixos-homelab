@@ -3,7 +3,9 @@ import getpass
 import json
 import os
 from pathlib import Path
+import re
 import secrets
+import subprocess as sp
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -18,17 +20,81 @@ def atomic(path, content):
     os.replace(f.name, path)
 
 
-def provider_input():
-    names = ["defer", "openrouter", "openai", "anthropic", "custom"]
+DEFERRED = {"model": {"provider": "openrouter", "default": "unconfigured"}}
+# Points at the pinned Hermes CLI; world-readable so the member's service user can run it.
+HERMES = Path("/etc/hermes-agent-bin")
+
+
+def hermes_env(name):
+    """Run as the member's Hermes service user with the same home and managed mode as its unit."""
+    unit = f"hermes-{member_id(name)}"
+    home = f"/var/lib/{unit}"
+    return ["runuser", "-u", unit, "--", "env", "-i", f"HOME={home}", f"HERMES_HOME={home}/.hermes",
+            "HERMES_MANAGED=nixos", "PATH=/run/current-system/sw/bin", "TERM=" + os.environ.get("TERM", "linux")]
+
+
+def hermes_python():
+    # The wrapper execs the package's Python environment; its interpreter can import hermes_cli.
+    match = re.search(r'^exec "(/nix/store/[^"/]+)/bin/hermes"', HERMES.resolve().read_text(), re.M)
+    require(match, "Unexpected Hermes wrapper; inspect the pinned package")
+    python = Path(match.group(1)) / "bin/python3"
+    require(python.exists(), "Hermes Python environment not found")
+    return str(python)
+
+
+LIST_MODELS = """
+import json
+from hermes_cli.codex_models import get_codex_model_ids
+try:
+    from hermes_cli.auth import resolve_codex_runtime_credentials
+    found = resolve_codex_runtime_credentials() or {}
+    ids = get_codex_model_ids(found.get("api_key"), found.get("base_url"))
+except Exception:
+    ids = get_codex_model_ids()
+print(json.dumps([str(i) for i in ids]))
+"""
+
+
+def chatgpt_input(name):
+    print("ChatGPT sign-in: open the link below on any phone or computer, sign in to ChatGPT")
+    print("and enter the code shown. Use this member's own ChatGPT account.")
+    # Managed Hermes refuses to start without its state directories (normally made by launch.py).
+    state = f"/var/lib/hermes-{name}/.hermes"
+    sp.run([*hermes_env(name), "mkdir", "-p", *(f"{state}/{d}" for d in
+            ("cron", "sessions", "logs", "memories", "plugins", "skills"))], check=True)
+    result = sp.run([*hermes_env(name), str(HERMES), "auth", "add", "openai-codex", "--type", "oauth",
+                     "--no-browser"])
+    require(result.returncode == 0, "ChatGPT sign-in did not finish. Run configure-secrets.sh again.")
+    listed = sp.run([*hermes_env(name), hermes_python(), "-I", "-c", LIST_MODELS],
+                    capture_output=True, text=True)
+    models = []
+    if listed.returncode == 0 and listed.stdout.strip():
+        models = [m for m in json.loads(listed.stdout.strip().splitlines()[-1])
+                  if isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,100}", m)][:12]
+    labels = [*models, "Type a different model ID"]
+    picked = choose("Model for this member (first is Hermes' default for ChatGPT plans)", labels, 1)
+    model = models[picked - 1] if picked <= len(models) else input("Model ID: ").strip()
+    require(re.fullmatch(r"[A-Za-z0-9._:/-]{1,100}", model or ""), "A model is required")
+    return {"model": {"provider": "openai-codex", "default": model}, "auth": "chatgpt"}
+
+
+def provider_input(name=None):
+    """name is the member on an installed server. The installer passes none: no service user yet."""
+    names = ["chatgpt", "defer", "openrouter", "openai", "anthropic", "custom"]
+    chatgpt = ("ChatGPT subscription: sign in, no API billing" if name else
+               "ChatGPT subscription: sign in afterwards with configure-secrets.sh MEMBER")
     provider = names[choose(
         "Model provider",
-        ["Defer for now", "OpenRouter", "OpenAI", "Anthropic", "Custom HTTPS endpoint"],
+        [chatgpt, "Defer for now", "OpenRouter API key", "OpenAI API key (billed per use)",
+         "Anthropic API key", "Custom HTTPS endpoint"],
         1,
     ) - 1]
     variables = {"openrouter": "OPENROUTER_API_KEY", "openai": "OPENAI_API_KEY",
                  "anthropic": "ANTHROPIC_API_KEY", "custom": "HOMELAB_MODEL_KEY"}
-    if provider == "defer":
-        return {"model": {"provider": "openrouter", "default": "unconfigured"}}
+    if provider == "chatgpt" and name:
+        return chatgpt_input(name)
+    if provider in ("defer", "chatgpt"):
+        return DEFERRED
     name = input("Provider's model ID: ").strip()
     require(name and name.isprintable(), "A model is required")
     model = {"provider": provider, "default": name}
@@ -62,4 +128,4 @@ if __name__ == "__main__":
     require(name in json.loads(Path("/etc/homelab/machine.json").read_text())["members"], "Unknown member")
     mode = sys.argv[2] if len(sys.argv) > 2 else "provider"
     require(mode in ("provider", "api", "signing"), "Use provider, api or signing")
-    configure(Path("/var/lib/homelab/secrets") / name, provider_input() if mode == "provider" else None, mode)
+    configure(Path("/var/lib/homelab/secrets") / name, provider_input(name) if mode == "provider" else None, mode)
