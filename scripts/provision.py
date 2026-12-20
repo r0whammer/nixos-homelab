@@ -308,6 +308,8 @@ def verify_target(data):
         grep -Fxq 'PermanentMACAddress={data["mac"]}' systemd/network/10-home.link
         grep -Fxq '{network}' systemd/network/10-home.network
         grep -Fxq 'AuthenticationMethods publickey' ssh/sshd_config
+        test "$(stat -c %a /etc/ssh)" = 755
+        test "$(stat -c %a /etc)" = 755
         grep -Fxq '{data["keys"][0]}' ssh/authorized_keys.d/{admin}
         grep -Eq '^{admin}[[:space:]].*NOPASSWD: ALL' sudoers
         grep -Fq '{data["disk"]}-part2 / ext4' fstab
@@ -334,6 +336,9 @@ def install(data, tree, provider, nics, psk, console):
         write_secret(Path("/mnt/var/lib/homelab/console-password"), console)
     ssh = Path("/mnt/etc/ssh")
     ssh.mkdir(exist_ok=True)
+    # The installer runs with umask 077. sshd reads authorized_keys.d as the
+    # target user, so a 0700 /etc/ssh silently rejects every key.
+    os.chmod(ssh, 0o755)
     host = str(ssh / "ssh_host_ed25519_key")
     run("ssh-keygen", "-q", "-N", "", "-t", "ed25519", "-f", host)
     # Keep an independently resumable flake on the target, outside the checkout.
