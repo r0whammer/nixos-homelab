@@ -66,3 +66,6 @@ If the dashboard accepts the password, check the chat ticket route before resett
 The native app needs an authenticated POST to `/api/auth/ws-ticket` before opening
 `/api/ws`. The deployment probe expects HTTP 401 without a session. A 403 can indicate
 a proxy rule blocking the route. Keep tickets, cookies and WebSocket query strings out of logs.
+
+If verification times out after a successful upgrade, check that the chat policy accepts
+`client.capabilities`. Only client identity passes through this handshake.

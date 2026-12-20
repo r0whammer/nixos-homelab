@@ -8,11 +8,11 @@ port, domain, cookies, ticket, native_ticket = json.load(sys.stdin)
 with connect("ws://" + domain + "/api/ws?ticket=" + native_ticket,
              sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
              additional_headers={"X-Forwarded-Proto": "https"}) as native:
-    native.send(json.dumps(dict(jsonrpc="2.0", id=1, method="setup.status", params={})))
+    native.send(json.dumps(dict(jsonrpc="2.0", id=1, method="client.capabilities", params={})))
     while True:
         reply = json.loads(native.recv(timeout=15))
         if reply.get("id") == 1:
-            assert "provider_configured" in reply.get("result", {})
+            assert "server_requests" in reply.get("result", {})
             break
 
 

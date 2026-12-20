@@ -4,7 +4,7 @@ from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
 
 ALLOWED = set("""
-setup.status setup.runtime_check onboarding.state
+client.capabilities setup.status setup.runtime_check onboarding.state
 session.create session.resume session.list session.active_list session.info session.status
 session.history session.messages session.events.since session.title session.usage session.close
 session.activate session.archive session.branch session.branch_stored session.branch_whole
@@ -18,6 +18,9 @@ queue = _WSDispatchLanes.queue_request
 async def chat_only(self, req, **kwargs):
     method = req.get("method") if isinstance(req, dict) else None
     params = req.get("params", {}) if isinstance(req, dict) else {}
+    if method == "client.capabilities":
+        # Mobile verifies the connection here. Exclude device and local desktop registration.
+        req["params"] = {k: v for k, v in params.items() if k == "client"} if isinstance(params, dict) else {}
     if method == "session.create" and isinstance(params, dict):
         # The native client can supply toolsets, credentials, cwd and environment.
         req["params"] = {k: v for k, v in params.items() if k in (
