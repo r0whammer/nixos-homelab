@@ -13,24 +13,11 @@ in
 lib.mkIf (people != [ ]) {
   users.groups.hermes-ops.members = map (i: "hermes-${i.name}") people;
   systemd = {
-    sockets.hermes-ops = {
-      wantedBy = [ "sockets.target" ];
-      socketConfig = {
-        ListenStream = "/run/hermes-ops-review.sock";
-        SocketUser = "caddy";
-        SocketMode = "0600";
-      };
-    };
     services.hermes-ops = {
-      requires = [ "hermes-ops.socket" ];
-      after = [ "hermes-ops.socket" ];
       wantedBy = [ "multi-user.target" ];
       environment = {
         OPS_USERS = builtins.toJSON (
           lib.listToAttrs (map (i: lib.nameValuePair (toString i.agentUid) i.name) people)
-        );
-        OPS_APPROVERS = builtins.toJSON (
-          lib.listToAttrs (map (i: lib.nameValuePair i.name i.domain) people)
         );
       };
       serviceConfig = {

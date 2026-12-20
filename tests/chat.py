@@ -62,6 +62,12 @@ class Model(BaseHTTPRequestHandler):
                 function = dict(name="workspace_shell", arguments=json.dumps(dict(command="pwd")))
                 tool = dict(type="function", id="call_pwd", function=function, index=0)
                 answer = dict(role="assistant", content=None, tool_calls=[tool])
+        if (finish == "stop" and "fixture-root" in str(body.get("messages", [])) and "server_request" in self.server.calls[-1][1]
+                and not getattr(self.server, "root_requested", False)):
+            self.server.root_requested = True
+            finish = "tool_calls"
+            fn = dict(name="server_request", arguments=json.dumps(dict(operation="propose", script="id -u")))
+            answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="root", function=fn, index=0)])
         response = dict(id="chatcmpl-local", model="fixture", created=1)
         if body.get("stream"):
             chunks = [dict(**response, object="chat.completion.chunk", choices=[
@@ -101,6 +107,15 @@ with fixture_home() as directory, ExitStack() as stack:
             else:
                 output = "wrong directory"
             self.wfile.write((output + "\nExit status 0\n").encode())
+    executed = []
+    class Host(socketserver.StreamRequestHandler):
+        def handle(self):
+            executed.append(json.loads(self.rfile.readline()))
+            self.wfile.write(b'{"state":"running","id":"test"}\n')
+    host_socket = str(Path(directory) / "host.sock")
+    host = stack.enter_context(socketserver.UnixStreamServer(host_socket, Host))
+    threading.Thread(target=host.serve_forever, daemon=True).start()
+    stack.callback(host.shutdown)
     worker = stack.enter_context(socketserver.UnixStreamServer(work, Worker))
     threading.Thread(target=worker.serve_forever, daemon=True).start()
     stack.callback(worker.shutdown)
@@ -134,7 +149,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -159,6 +174,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert discovered == gateway_policy.METHODS, sorted(discovered ^ gateway_policy.METHODS)
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
+    assert executed == [dict(operation="execute", script="id -u")], executed
     named = json.loads((base / "agent/.hermes/profiles/fixture-agent/config.yaml").read_text())
     assert named["platform_toolsets"]["cli"] == ["memory", "household", "skills", "connections", "mcp"]
     assert "terminal" in named["agent"]["disabled_toolsets"]

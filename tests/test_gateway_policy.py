@@ -24,6 +24,9 @@ class GatewayPolicy(unittest.TestCase):
                        "projects.list", "mcp.servers.add", "cron.manage", "skills.manage",
                        "connectors.list", "plugins.manage", "tools.configure"):
             self.assertFalse(gateway_policy.allowed(method), method)
+        for method in ("approval.pending", "approval.received", "approval.respond"):
+            self.assertTrue(gateway_policy.allowed(method, personal=True))
+            self.assertFalse(gateway_policy.allowed(method))
         self.assertTrue(gateway_policy.allowed("projects.list", personal=True))
         self.assertTrue(gateway_policy.allowed("mcp.servers.add", personal=True))
         self.assertTrue(gateway_policy.allowed("skills.manage", personal=True))

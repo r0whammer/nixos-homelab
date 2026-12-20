@@ -72,6 +72,7 @@ usage.bars
 
 # Available only on a personal account. The gateway still rewrites paths and fields.
 PERSONAL = frozenset("""
+approval.pending approval.received approval.respond
 connection.respond connectors.accounts connectors.accounts.remove connectors.accounts.rename
 connectors.catalog connectors.connect connectors.list connectors.operation.status connectors.operation.wake
 connectors.policy.get connectors.policy.set connectors.tools

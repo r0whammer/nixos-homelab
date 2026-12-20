@@ -22,9 +22,35 @@ def call(args, **kwargs):
 def server_request(args):
     if os.environ.get("ROOM") or os.environ.get("SERVER_REQUESTS") != "1":
         raise ValueError
+    if args.get("operation") == "propose":
+        from approval import context, gate
+        from approval.gateway_wait import _await_gateway_decision
+        from gateway.run import _redact_approval_command
+
+        script = args.get("script")
+        if not isinstance(script, str) or not script.strip() or not re.fullmatch(r"[ -~\n]{1,16384}", script):
+            return {"error": "Supply a self-contained ASCII Bash script of up to 16384 characters."}
+        if _redact_approval_command(script) != script:
+            return {"error": "Cannot display the complete command. Remove sensitive values."}
+        key = context.get_current_session_key()
+        notify = gate._gateway_notify_cb(key)
+        if not notify or not context.is_viewer_turn_with_approver():
+            return {"error": "No interactive approver in this chat. Nothing ran."}
+        # Use the same one-shot wait as the pinned gateway, bypassing any saved
+        # tool allowlists. Never accept model-provided approval flags or IDs.
+        decision = _await_gateway_decision(key, notify, {
+            "command": script, "description": "Run as ROOT on the family NixOS server",
+            "pattern_key": "family_server_root", "pattern_keys": ["family_server_root"],
+            "allow_session": False, "allow_permanent": False,
+        }, identity=script)
+        if not decision.get("resolved") or decision.get("choice") != "once" or decision.get("cancelled"):
+            return {"state": "denied", "message": "Nothing ran. Do not retry."}
+        args = {"operation": "execute", "script": script}
+    elif args.get("operation") not in ("permissions", "status"):
+        raise ValueError
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(7)
-        sock.connect("/run/hermes-ops/submit")
+        sock.connect(os.environ.get("SERVER_SOCKET", "/run/hermes-ops/submit"))
         sock.sendall(json.dumps(args).encode() + b"\n")
         return json.loads(sock.makefile("rb").readline(65536))
 
@@ -71,13 +97,11 @@ def register(ctx):
                    "Before delete always ask whether to keep or trash its files, then pass files=keep or trash. "
                    "No files are permanently erased.", project_space.manage, ("operation",), ("name","slug","files"))
         if os.environ.get("SERVER_REQUESTS") == "1":
-            expose(ctx, "server_request", "Server administration. operation permissions shows household rights. "
-                   "pending lists review links. status takes id. propose takes an exact self-contained ASCII Bash "
-                   "script to run as root on the NixOS host after human approval. For room permissions use "
-                   "household set ROOM read|edit|propose on|off. Never include secrets or execute mutable workspace "
-                   "files. Return the review link for the user's own domain on its own line, with nothing after the id. Never ask for passwords. "
-                   "No change until approved. Output is only on the review page.", server_request,
-                   ("operation",), ("script", "id"))
+            expose(ctx, "server_request", "Server administration. permissions shows household rights. "
+                   "propose takes an exact ASCII Bash script and prompts the user in Hermes to run it once as root. "
+                   "Never include secrets. No browser links or passwords. Do not retry denials. "
+                   "status takes id and returns exit status only. For room access use household set ROOM read|edit|propose on|off.",
+                   server_request, ("operation",), ("script", "id"))
         expose(ctx, "run_python", "Use this to save and run Python scripts. Supply raw Python source with "
                "real line breaks, no Markdown or shell quoting. Optional filename relative to workspace. "
                "Report success only on exit_code 0. Use actual stdout.", run_python, ("source",), ("filename",))

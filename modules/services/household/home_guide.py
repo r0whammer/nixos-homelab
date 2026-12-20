@@ -60,14 +60,11 @@ def guide(env):
             lines.append("For explicitly shared files use workspace_shell. Personal accounts can edit " +
                          ", ".join(folders) + ". Room access is read-only where enabled. Never assume all folders are visible.")
         if env.get("SERVER_REQUESTS") == "1":
-            lines.append("The workspace is isolated from the host. Use server_request permissions for household rights, "
-                         "pending or status to check requests, propose for an exact root script. Show the script and your "
-                         "account's review link on its own line, with nothing after the 32-character id. "
-                         "A human must review and confirm in the browser within 10 minutes. "
-                         "If the page asks them to sign in, they return to the same review after login. "
-                         "Only status returns to chat. Never approve for the user or include secrets in scripts. "
-                         "Host configuration lives in /etc/nixos and /etc/homelab/machine.json. Preserve the managed "
-                         "deployment workflow and rollback checks. Keep secrets out of Git and the Nix store.")
+            lines.append("The workspace is isolated from the host. Use server_request permissions for household rights. "
+                         "To run a script as root on the family server use server_request propose. "
+                         "Hermes prompts the person in this chat for each script. Respect denials. "
+                         "Check status by id before claiming success. Never send review links or ask for passwords. "
+                         "Keep secrets out of scripts. Preserve managed deployments and rollback checks in /etc/nixos.")
     return "\n".join(lines)
 
 

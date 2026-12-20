@@ -82,7 +82,7 @@ If opening Hermes shows “Disabled on this family server” or sending returns
 `invalid_params`, reconnect after checking that capability. Preserve client IDs
 across retries so a previously accepted prompt cannot run twice under a new ID.
 
-A server review link lasts ten minutes and lives only in the review service memory. The path is `/server/` plus a 32-character id. Open that link on the same personal site that issued it. If you are signed out, Hermes sends you to login and then back to the review. Trailing punctuation from chat, such as a closing parenthesis, is ignored. You can also open `/server/` on your personal site to list pending requests. If the page says the review is incomplete or no longer available, ask the assistant for a new proposal. Restarting the review service also clears pending links. The generic unavailable page still means the password, host, or operator permission did not match.
+Old server approval links under `/server/` are retired. Ignore those links in chat history. Start a new personal chat after updating and request the command again. If the app does not show a native confirmation, decline or let the request expire and check job status before retrying. Never enter a password in chat. The separate household decision page cannot authorize shell commands.
 
 The built-in Hermes conversation also uses `profiles.list` to locate its chat
 within the member’s own gateway. Each family member has a separate OS user and

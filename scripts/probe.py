@@ -61,8 +61,7 @@ def check(data):
                 or status(443, "/api/profiles/example", domain=domain, context=context) != (401 if personal else 403)
                 or status(443, "/api/profiles/example", domain=domain, context=context, method="DELETE") != (401 if personal else 403)
                 or status(443, "/household/1", domain=domain, context=context) != 401
-                or status(443, "/server/", domain=domain, context=context) != (
-                    302 if personal and name in data.get("serverOperators", []) else 403)
+                or status(443, "/server/", domain=domain, context=context) != 403
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403
                 or status(443, "/api/hermes/update", domain=domain, context=context) != 403
                 or status(443, "/api/tools/terminal/backend", domain=domain, context=context, method="PUT") != 403):

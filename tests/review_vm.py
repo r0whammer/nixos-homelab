@@ -34,6 +34,7 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
     code, cookie, _, _ = request(host, "/auth/password-login", "POST",
                               json.dumps(dict(username=user, provider="basic", password=pwd)))
     assert code == 200 and cookie
+    assert request(host, "/server/", cookie=cookie)[0] == 403
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     payload = json.dumps(dict(data_url="data:image/png;base64," + png, filename="pixel.png"))
     upload = "/api/chat/image-upload"
@@ -49,42 +50,3 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
     assert request(host, path, "POST", body, cookie, "https://sam.hermes.home.arpa")[0] == 403
     assert request(host, path, "POST", body, cookie)[0] == 200
     assert request(host, path, "POST", body, cookie)[0] == 403
-
-# Server review is separate from household decisions and only accepts a personal login.
-import time
-
-link = Path("/run/test-ops-link").read_text().strip()
-assert link.startswith("https://" + host + "/server/")
-route = link.removeprefix("https://" + host)
-code, _, _, location = request(host, route)
-assert code == 302 and location.startswith("/login?next=") and route in location, (code, location)
-code, _, page, _ = request("sam.hermes.home.arpa", route, cookie=cookie)
-assert code != 200 and "test-ops-complete" not in page, code
-code, _, listing, _ = request(host, "/server/", cookie=cookie)
-assert code == 200 and route in listing, listing
-code, _, page, _ = request(host, route + ")", cookie=cookie)
-assert code == 200 and "test-ops-complete" in page, code
-login = json.loads(request(host, "/auth/password-login", "POST",
-                           json.dumps(dict(username="alex", provider="basic", password=pwd, next=route)))[2])
-assert login.get("next") == route, login
-
-
-def confirmation(password):
-    code, _, page, _ = request(host, route, cookie=cookie)
-    assert code == 200 and "test-ops-complete" in page, code
-    return urlencode(dict(token=re.search('name="token" value="([^"]+)"', page)[1],
-                          password=password, action="run"))
-
-
-assert request(host, route, "POST", confirmation("incorrect"), cookie)[0] == 403
-assert not Path("/run/test-ops-complete").exists()
-body = confirmation(pwd)
-assert request(host, route, "POST", body, cookie)[0] == 200
-assert request(host, route, "POST", body, cookie)[0] == 403
-for _ in range(40):
-    time.sleep(0.25)
-    if "exit 0" in request(host, route, cookie=cookie)[2]:
-        break
-else:
-    raise AssertionError("approved server job failed")
-assert Path("/run/test-ops-complete").read_text().strip() == "0"

@@ -70,11 +70,7 @@
             extraConfig = ''
               tls internal
               @blocked {
-                not path ${
-                  lib.optionalString (
-                    i.room == null && lib.elem i.name inheritSettings.serverOperators
-                  ) "/server /server/ /server/*"
-                } /household/* / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/auth/ws-ticket /api/chat/image-upload /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/profiles/projects/tree /api/cron/jobs /api/analytics/usage /api/sessions /api/sessions/* ${
+                not path /household/* / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/auth/ws-ticket /api/chat/image-upload /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/profiles/projects/tree /api/cron/jobs /api/analytics/usage /api/sessions /api/sessions/* ${
                   lib.optionalString (i.room == null)
                     "/api/config/schema /api/model/* /api/providers /api/providers/* /api/skills /api/skills/* /api/mcp /api/mcp/* /api/plugins /api/plugins/* /api/dashboard/plugins /api/dashboard/plugins/* /api/dashboard/agent-plugins /api/dashboard/agent-plugins/* /api/dashboard/plugin-providers /dashboard-plugins/* /api/env /api/env/* /api/tools/toolsets /api/tools/toolsets/* /api/profiles/* /api/profiles/*/* /api/profiles/*/*/*"
                 }
@@ -103,27 +99,6 @@
                 not header Origin https://${i.domain}
               }
               respond @foreign 403
-              ${lib.optionalString (i.room == null && lib.elem i.name inheritSettings.serverOperators) ''
-                @review {
-                  path /server /server/ /server/*
-                }
-                route @review {
-                  forward_auth 127.0.0.1:${i.web} {
-                    uri /api/profiles
-                    header_up -Authorization
-                    header_up -X-Hermes-*
-                    @login status 401
-                    handle_response @login {
-                      redir * /login?next={http.request.uri} 302
-                    }
-                  }
-                  reverse_proxy unix//run/hermes-ops-review.sock {
-                    header_up -Cookie
-                    header_up -Authorization
-                    header_up X-Server-Member ${i.name}
-                  }
-                }
-              ''}
               route /household/* {
                 forward_auth 127.0.0.1:${i.web} {
                   uri /api/profiles

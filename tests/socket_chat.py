@@ -157,12 +157,25 @@ def exercise_chat(ws, client):
     general = rpc("session.create", source="gui")
     assert general["result"]["info"]["cwd"].endswith("/general")
     assert "error" in rpc("session.cwd.set", session_id=session, cwd="/etc")
-    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello",
+    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello fixture-root",
                attachments=[staged])
     assert "result" in sent, sent.get("error")
+    prompted = False
     for _ in range(200):
         message = ws.recv(timeout=45)
+        event = json.loads(message).get("params", {})
+        if event.get("type") == "approval.request":
+            prompt = event["payload"]
+            assert not prompted and prompt["command"] == "id -u"
+            assert set(prompt["choices"]) == {"once", "deny"}
+            choice = "once" if client == "mobile" else "deny"
+            answer = rpc("approval.respond", session_id=session, prompt_id=prompt["prompt_id"],
+                         execution_generation=prompt["execution_generation"], choice=choice)
+            assert "result" in answer, answer.get("error")
+            prompted = True
+            print(client, "native approval", choice, flush=True)
         if "local-fixture-answer" in message:
+            assert prompted, "No native server prompt"
             print(client, "authenticated streaming passed")
             break
     else:
