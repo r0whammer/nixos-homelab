@@ -109,6 +109,7 @@ def login(port, member, password):
             time.sleep(1)
     else:
         raise RuntimeError("Webapp not listening")
+    assert info.get("version") not in (None, "", "0.0.0", "unknown"), "Missing Hermes release stamp"
     assert info["auth_required"] and info["auth_providers"] == ["basic"], info.get("auth_providers")
     cookies, _ = web_request(port, member, "/auth/password-login", payload=dict(
         username=member, password=password, provider="basic"))

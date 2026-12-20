@@ -18,6 +18,8 @@ def status(port, path, key=None, domain=None, context=None):
         response = conn.getresponse()
         if path == "/api/status" and response.status == 200:
             info = json.load(response)
+            if info.get("version") in (None, "", "0.0.0", "unknown"):
+                raise RuntimeError("Missing Hermes release stamp")
             if info.get("auth_required") is not True or info.get("auth_providers") != ["basic"] or "profiles" in info:
                 raise RuntimeError("Native Hermes login gate unavailable")
         return response.status

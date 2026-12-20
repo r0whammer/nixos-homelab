@@ -19,6 +19,8 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
       agent = hermes.packages.${system}.minimal.override {
+        # The upstream Nix wrapper otherwise stamps 0.0.0, which mobile clients reject.
+        version = (builtins.fromTOML (builtins.readFile "${hermes}/pyproject.toml")).project.version;
         extraDependencyGroups = [
           "anthropic"
           "sms"
