@@ -61,4 +61,4 @@ The VM test uses a synthetic management link and a disposable disk. A KVM-capabl
 
 The Hermes wrapper takes its release version from the locked upstream pyproject.toml. Check the version returned by /api/status after upgrades. A 0.0.0 stamp can cause mobile clients to reject a working gateway.
 
-After enabling `pascalInference`, reboot once so Nouveau unloads. Then confirm `nvidia-smi` and, after a local prompt, `ollama ps` showing GPU placement. Personal file tools use `/workspace`, which is the member's `/var/lib/work-MEMBER` directory.
+After enabling `pascalInference`, reboot once so Nouveau unloads. Then confirm `nvidia-smi` and, after a local prompt, `ollama ps` showing GPU placement. Ollama waits for the NVIDIA driver at startup. Personal file tools use `/workspace`, which is the member's `/var/lib/work-MEMBER` directory.

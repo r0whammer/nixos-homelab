@@ -7,6 +7,24 @@
 }:
 let
   gpu = inheritSettings.localInference && inheritSettings.pascalInference;
+  waitForNvidia = pkgs.writeShellScript "wait-for-nvidia" (
+    if gpu then
+      ''
+        set -eu
+        for _ in $(${pkgs.coreutils}/bin/seq 1 90); do
+          if ${lib.getExe' config.hardware.nvidia.package.bin "nvidia-smi"} >/dev/null 2>&1; then
+            exit 0
+          fi
+          ${pkgs.coreutils}/bin/sleep 1
+        done
+        echo "NVIDIA driver did not become ready" >&2
+        exit 1
+      ''
+    else
+      ''
+        exit 0
+      ''
+  );
 in
 {
   # Keep the predicate defined even when GPU inference is off.
@@ -39,4 +57,6 @@ in
     host = "127.0.0.1";
     openFirewall = false;
   };
+  # First boot can start Ollama before the NVIDIA devices exist, which sticks on CPU.
+  systemd.services.ollama.serviceConfig.ExecStartPre = lib.mkIf gpu [ waitForNvidia ];
 }
