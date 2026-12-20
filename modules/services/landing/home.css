@@ -1,0 +1,14 @@
+* { box-sizing: border-box }
+body { margin: 0; padding: 1.25rem; min-height: 100svh; display: grid; place-items: center; color: #f5f3ff; background: radial-gradient(ellipse at top, #28234a, #0c0d18 70%); font: 1rem/1.55 system-ui, sans-serif; color-scheme: dark }
+main { width: min(100%, 28rem); padding: clamp(1.35rem, 6vw, 2.5rem); background: #171827; border: 1px solid #373751; border-radius: 1.6rem; box-shadow: 0 2rem 5rem #07071655 }
+.brand { font-weight: 650; color: #bcb6ff }
+.brand span { margin-right: .3rem; font-size: 1.4rem }
+h1 { margin: 1.4rem 0 .5rem; font-size: 1.75rem; line-height: 1.2; letter-spacing: -.04em }
+p { color: #c0c1d4; margin: .6rem 0 1.4rem }
+input, button { display: block; width: 100%; padding: .8rem 1rem; font: inherit; border-radius: .8rem }
+input { background: #10101d; color: inherit; border: 1px solid #54546f; margin: .4rem 0 1rem }
+button { background: #bcb6ff; color: #161632; border: 0; font-weight: 650; cursor: pointer }
+button:hover { background: #d1cdff }
+button span { float: right }
+details { margin-top: 1.5rem; color: #bab7e3; font-size: .9rem }
+summary { cursor: pointer }

@@ -4,6 +4,8 @@
   admin = "trent";
   github = "r0whammer";
   domain = "hermes.home.arpa";
+  # Set in machine.json to move the primary login to its own subdomain.
+  primaryLogin = null;
   timezone = "America/New_York";
   locale = "en_US.UTF-8";
   localHomeAssistant = false;

@@ -6,4 +6,4 @@ check_member "${1:?Use password.sh MEMBER}"
 python3 scripts/account.py "$1"
 systemctl restart "hermes-$1"
 bash scripts/healthcheck.sh
-echo "Sign in as $1"
+jq -r --arg id "$1" '"Sign in as " + (if $id == .admin then (.primaryLogin // $id) else $id end)' "$machine"

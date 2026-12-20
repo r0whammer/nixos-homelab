@@ -197,6 +197,19 @@ class Safety(unittest.TestCase):
         with patch("builtins.input", return_value=""):
             self.assertEqual(credentials.provider_input(), credentials.DEFERRED)
 
+    def test_primary_login(self):
+        data = self.data | {"primaryLogin": "alex"}
+        with patch("machine.fingerprint"):
+            validate(data)
+            retired = data | {"disabled": {"alex": 4}}
+            validate(retired)
+            with self.assertRaises(ValueError):
+                validate(change(retired, "add", "alex"))
+            for conflict in ({"primaryLogin": "../bad"}, {"members": {"trent": 1, "alex": 2}},
+                             {"pages": {"ha": {"domain": "alex.hermes.home.arpa"}}}):
+                with self.assertRaises(ValueError):
+                    validate(data | conflict)
+
     def test_proxy_validation(self):
         ok = self.data | {"proxies": {"ha": {"domain": "ha.home.arpa", "upstream": "http://192.168.3.76:8123"}}}
         with patch("machine.fingerprint"):

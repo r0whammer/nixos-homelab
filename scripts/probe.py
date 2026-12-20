@@ -30,9 +30,14 @@ def status(port, path, key=None, domain=None, context=None, method="GET"):
 def check(data):
     ca = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
     context = ssl.create_default_context(cafile=ca)
+    primary = data.get("primaryLogin")
+    if primary and (status(443, "/", domain=data["domain"], context=context) != 200
+                    or status(443, "/api/status", domain=data["domain"], context=context) != 404):
+        raise RuntimeError("Check the private sign-in landing page")
     keys = set()
     for name, slot in data["members"].items():
-        domain = ("" if name == data["admin"] else name + ".") + data["domain"]
+        login = primary if name == data["admin"] else name
+        domain = (login + "." if login else "") + data["domain"]
         cred = Path("/var/lib/homelab/secrets") / name
         key = (cred / "api").read_text().strip()
         if not key or key in keys:

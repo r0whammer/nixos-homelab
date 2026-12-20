@@ -1,5 +1,33 @@
 # One private assistant per person
 
+## Personal addresses
+
+By default the primary account uses the base hostname. Setting `primaryLogin` in
+`/etc/homelab/machine.json` gives it a personal address and turns the base site
+into a username-only page. The browser opens the matching subdomain locally.
+Only the personal site asks for a password. No roster is published.
+
+For example, with SSH administrator `admin` and `primaryLogin` set to `trent`,
+open **https://trent.hermes.home.arpa** and sign in as **trent** using the
+primary account’s existing Hermes password. On mobile add that URL as a new
+gateway and verify your chats before removing the old connection. Use the
+same trusted home CA. Sign in again on each device after a login change.
+
+Continue using **admin** for SSH, password resets, provider configuration and
+backups. The primary service, its data directory, UID and household ledger
+attribution keep their original internal name. Other family members continue
+to use their own addresses and credentials.
+
+Before enabling this option, create the personal DNS record, check for name
+collisions and preserve the previous machine file. An active member cannot
+share the primary login. A retired member of the same name keeps its slot and
+files in the disabled roster. Its password and data do not transfer, and it
+cannot be reactivated while the primary login uses that name. Deploy the change with the
+normal health checks. To reverse it, restore the previous machine settings
+and redeploy. A NixOS generation rollback alone does not restore machine.json.
+
+## Creating family accounts
+
 The Linux administrator signs in by SSH. Family members never receive operating-system accounts. An operator runs these commands in an interactive SSH session.
 
 ```bash

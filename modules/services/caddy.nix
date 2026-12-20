@@ -46,6 +46,22 @@
           '';
         }
       ) inheritSettings.pages
+      // lib.optionalAttrs (inheritSettings.primaryLogin != null) {
+        "${inheritSettings.domain}" = {
+          logFormat = null;
+          extraConfig = ''
+            tls internal
+            header {
+              Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+              Referrer-Policy no-referrer
+              Cache-Control no-store
+              X-Content-Type-Options nosniff
+            }
+            root * ${./landing}
+            file_server
+          '';
+        };
+      }
       // lib.listToAttrs (
         map (
           i:

@@ -154,6 +154,11 @@ def site_domain(kind, name, domain, taken):
 def validate_sites(data):
     """Extra Caddy sites under home.arpa: static pages from the repo, or LAN proxies."""
     taken = {data["domain"]} | {f"{m}.{data['domain']}" for m in data["members"]}
+    if data.get("primaryLogin") is not None:
+        login = member_id(data["primaryLogin"])
+        require(login == data["admin"] or login not in data["members"],
+                "Primary login conflicts with an existing member")
+        taken.add(f"{login}.{data['domain']}")
     pages = data.get("pages", {})
     require(isinstance(pages, dict), "pages must be a mapping")
     for name, page in pages.items():

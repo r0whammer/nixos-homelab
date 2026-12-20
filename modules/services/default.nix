@@ -9,7 +9,14 @@ let
   s = inheritSettings;
   instances = lib.mapAttrsToList (name: slot: {
     inherit name;
-    domain = if name == s.admin then s.domain else "${name}.${s.domain}";
+    login = if name == s.admin && s.primaryLogin != null then s.primaryLogin else name;
+    domain =
+      if name != s.admin then
+        "${name}.${s.domain}"
+      else if s.primaryLogin == null then
+        s.domain
+      else
+        "${s.primaryLogin}.${s.domain}";
     api = toString (18000 + slot);
     web = toString (19000 + slot);
     agentUid = 21000 + slot;
@@ -99,7 +106,7 @@ let
               environment = {
                 HERMES_HOME = "/var/lib/${a}/.hermes";
                 HERMES_MANAGED = "nixos";
-                MEMBER = i.name;
+                MEMBER = i.login;
                 WEB_DOMAIN = i.domain;
                 WEB_PORT = i.web;
                 HERMES_POLICY = "${./policy.py}";

@@ -8,6 +8,7 @@ pkgs.testers.runNixOSTest {
   node.specialArgs = {
     inherit agent;
     inheritSettings = settings // {
+      primaryLogin = "alex";
       additionalLans = [
         {
           cidr = "10.10.5.0/24";
@@ -42,6 +43,7 @@ pkgs.testers.runNixOSTest {
     services.openssh.authorizedKeysFiles = [ "/run/test-key.pub" ];
     environment.etc."homelab/machine.json".text = builtins.toJSON {
       inherit (settings) admin domain members;
+      primaryLogin = "alex";
     };
     system.activationScripts.testCredentials.text = ''
       for member in sam trent; do
@@ -73,12 +75,12 @@ pkgs.testers.runNixOSTest {
     server.wait_until_succeeds(ssh + "trent@192.0.2.1 sudo -n true", timeout=timedelta(minutes=2))
     server.fail(ssh + "root@192.0.2.1 true")
     server.fail("ip netns exec client curl -fsS --max-time 3 http://192.0.2.1:19001/health")
-    server.wait_until_succeeds("ip netns exec client curl --resolve hermes.home.arpa:443:192.0.2.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/api/status", timeout=timedelta(minutes=15))
+    server.wait_until_succeeds("ip netns exec client curl --resolve alex.hermes.home.arpa:443:192.0.2.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://alex.hermes.home.arpa/api/status", timeout=timedelta(minutes=15))
     server.succeed("ip addr add 198.51.100.1/24 dev lan0; ip netns exec client ip addr add 198.51.100.2/24 dev peer")
     server.fail(ssh + "trent@198.51.100.1 true")
     for n in [5, 6]:
         server.succeed(f"ip addr add 10.10.{n}.1/24 dev lan0; ip netns exec client ip addr add 10.10.{n}.2/24 dev peer")
-        server.succeed(f"ip netns exec client curl --resolve hermes.home.arpa:443:10.10.{n}.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/api/status")
+        server.succeed(f"ip netns exec client curl --resolve alex.hermes.home.arpa:443:10.10.{n}.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://alex.hermes.home.arpa/api/status")
     server.fail(ssh.replace("Timeout=20", "Timeout=3") + "trent@10.10.5.1 true")
     server.succeed(ssh + "trent@10.10.6.1 true")
     server.fail("ip netns exec client curl --max-time 3 -ksS https://198.51.100.1/")
