@@ -11,6 +11,7 @@ from tui_gateway.ws import _WSDispatchLanes
 # Isolated mode omits this file's directory, so load the classification beside it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gateway_policy
+import profile_lock
 sys.path.pop(0)
 sys.path.insert(0, os.environ["HOUSEHOLD_PLUGIN"])
 import project_space
@@ -38,6 +39,72 @@ queue = _WSDispatchLanes.queue_request
 
 
 SAFE_PICK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,100}")
+
+
+def text_field(value, limit):
+    if not isinstance(value, str):
+        raise ValueError("Use text for this agent field")
+    if len(value) > limit:
+        raise ValueError("That agent field is too long")
+    return value
+
+
+def named_create(params):
+    name = profile_lock.named_profile(params.get("name"))
+    out = {"name": name, "no_alias": True, "clone_channels": False, "clone_all": False}
+    if isinstance(params.get("description"), str):
+        out["description"] = text_field(params["description"], 2000)
+    clone_from = params.get("clone_from")
+    if clone_from not in (None, ""):
+        out["clone_from"] = profile_lock.named_profile(clone_from, allow_default=True)
+    if "no_skills" in params:
+        out["no_skills"] = bool(params.get("no_skills"))
+    if isinstance(params.get("soul"), str) and params["soul"].strip():
+        out["soul"] = text_field(params["soul"], 32000)
+    model, provider = params.get("model"), params.get("provider")
+    if isinstance(model, str) and isinstance(provider, str) and model.strip() and provider.strip():
+        if not SAFE_PICK.fullmatch(model.strip()) or not SAFE_PICK.fullmatch(provider.strip()):
+            raise ValueError("Choose a saved model and provider")
+        out["model"] = model.strip()
+        out["provider"] = provider.strip()
+    if "share_auth" in params:
+        out["share_auth"] = bool(params.get("share_auth"))
+    return out
+
+
+def named_configure(params):
+    out = {"name": profile_lock.named_profile(params.get("name"), allow_default=True)}
+    if isinstance(params.get("soul"), str):
+        out["soul"] = text_field(params["soul"], 32000)
+    if isinstance(params.get("description"), str):
+        out["description"] = text_field(params["description"], 2000)
+    model, provider = params.get("model"), params.get("provider")
+    if isinstance(model, str) and isinstance(provider, str) and model.strip() and provider.strip():
+        if not SAFE_PICK.fullmatch(model.strip()) or not SAFE_PICK.fullmatch(provider.strip()):
+            raise ValueError("Choose a saved model and provider")
+        out["model"] = model.strip()
+        out["provider"] = provider.strip()
+    for key in ("disabled_skills", "enabled_mcp_servers"):
+        if isinstance(params.get(key), list):
+            out[key] = [text_field(item, 200) for item in params[key] if isinstance(item, str)]
+    if isinstance(params.get("ui_meta"), dict):
+        out["ui_meta"] = params["ui_meta"]
+    if isinstance(params.get("ui_meta_expected_revisions"), dict):
+        out["ui_meta_expected_revisions"] = params["ui_meta_expected_revisions"]
+    if "confirm_expensive_model" in params:
+        out["confirm_expensive_model"] = bool(params.get("confirm_expensive_model"))
+    return out
+
+
+def named_asset(params):
+    out = {"name": profile_lock.named_profile(params.get("name"), allow_default=True)}
+    if "asset" in params:
+        out["asset"] = text_field(params.get("asset"), 40)
+    if params.get("clear") is True:
+        out["clear"] = True
+    elif isinstance(params.get("data"), str):
+        out["data"] = text_field(params["data"], 3_000_000)
+    return out
 
 
 def allowed_pick(params):
@@ -84,6 +151,17 @@ async def chat_only(self, req, **kwargs):
                 return await queue(self, req, **kwargs)
             if method == "session.create":
                 path = await asyncio.to_thread(project_space.selected, params)
+            if method == "profiles.create":
+                req["params"] = named_create(params)
+            if method == "profiles.configure":
+                req["params"] = named_configure(params)
+            if method == "profiles.describe":
+                req["params"] = {"name": profile_lock.named_profile(params.get("name"), allow_default=True)}
+            if method in ("profiles.get_asset", "profiles.set_asset"):
+                req["params"] = named_asset(params)
+            if method == "session.create" and params.get("profile") not in (None, ""):
+                params = dict(params)
+                params["profile"] = profile_lock.named_profile(params.get("profile"), allow_default=True)
         except (ValueError, TypeError, OSError) as exc:
             error = self.error(-32602, str(exc), req.get("id"))
             return await self.reply(error, "send_failed", "project selection failed")
@@ -97,6 +175,8 @@ async def chat_only(self, req, **kwargs):
         req["params"]["source"] = "cli"
         if personal:
             req["params"].update(cwd=path, cwd_explicit=True)
+            if params.get("profile") not in (None, ""):
+                req["params"]["profile"] = params["profile"]
         if allowed_pick(params):
             req["params"].update(model=params["model"], provider=params["provider"])
     if method == "session.mutate" and isinstance(params, dict) and params.get("operation") == "model":
@@ -106,7 +186,16 @@ async def chat_only(self, req, **kwargs):
                 pick["provider"] = "custom:home-primary"
             return await queue(self, req, **kwargs)
     if method == "prompt.submit" and isinstance(params, dict) and params.get("attachments"):
-        method = None
+        # The authenticated owner validates the profile cache, file bytes and size.
+        # Admit only the explicit image contract, never arbitrary server files.
+        images = params["attachments"]
+        if not (isinstance(images, list) and len(images) <= 10 and all(
+                isinstance(item, dict) and set(item) == {"path", "mime"}
+                and item["mime"] in ("image/png", "image/jpeg", "image/gif", "image/webp")
+                and isinstance(item["path"], str)
+                and Path(item["path"]).name.startswith(("upload_", "dashboard_"))
+                for item in images)):
+            method = None
     if method == "session.mutate" and isinstance(req.get("params"), dict) and req["params"].get("operation") in ("archive", "rename", "compress", "rewind", "branch"):
         return await queue(self, req, **kwargs)
     if method == "commands.catalog":
@@ -128,6 +217,12 @@ async def chat_only(self, req, **kwargs):
             return await self.reply(error, "send_failed", "policy response failed")
         req["params"] = {k: params[k] for k in ("action", "names", "session_id") if k in params}
         return await queue(self, req, **kwargs)
+    if personal and method in ("profiles.create", "profiles.configure"):
+        reply = await queue(self, req, **kwargs)
+        name = req.get("params", {}).get("name")
+        if isinstance(name, str) and name != "default":
+            await asyncio.to_thread(profile_lock.prepare_named, os.environ["HERMES_HOME"], name, personal=True)
+        return reply
     if method in gateway_policy.NARROW:
         keep = gateway_policy.NARROW[method]
         req["params"] = {k: v for k, v in params.items() if k in keep} if isinstance(params, dict) else {}

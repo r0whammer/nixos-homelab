@@ -46,7 +46,6 @@ def check(data):
             raise RuntimeError(f"{name}: missing or duplicate API credential")
         keys.add(key)
         personal = name not in data.get("rooms", {})
-        settings = 401 if personal else 403
         if (status(18000 + slot, "/v1/models") not in (401, 403)
                 or status(18000 + slot, "/v1/models", key) != 200
                 or status(443, "/api/status", domain=domain, context=context) != 200
@@ -58,7 +57,12 @@ def check(data):
                        for path in ("/api/model/auxiliary", "/api/providers/oauth", "/api/skills",
                                     "/api/mcp/servers", "/api/dashboard/plugins", "/api/env"))
                 or (personal and status(443, "/api/model/set", domain=domain, context=context, method="POST") == 403)
+                or status(443, "/api/profiles", domain=domain, context=context, method="POST") != 403
+                or status(443, "/api/profiles/example", domain=domain, context=context) != (401 if personal else 403)
+                or status(443, "/api/profiles/example", domain=domain, context=context, method="DELETE") != (401 if personal else 403)
                 or status(443, "/household/1", domain=domain, context=context) != 401
+                or status(443, "/server/", domain=domain, context=context) != (
+                    302 if personal and name in data.get("serverOperators", []) else 403)
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403
                 or status(443, "/api/hermes/update", domain=domain, context=context) != 403
                 or status(443, "/api/tools/terminal/backend", domain=domain, context=context, method="PUT") != 403):

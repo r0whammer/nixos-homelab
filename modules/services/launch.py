@@ -5,29 +5,24 @@ import os
 from pathlib import Path
 import sys
 
-LOCKED_TOOLSETS = [
-    "terminal", "file", "browser", "web", "code_execution", "delegation",
-    "cronjob", "session_search",
-]
-ROOM_TOOLSETS = LOCKED_TOOLSETS + ["skills", "connections", "mcp"]
-PERSONAL_TOOLSETS = ["memory", "household", "skills", "connections", "mcp"]
-ROOM_PLATFORM_TOOLSETS = ["memory", "household"]
+if __package__:
+    from . import profile_lock
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import profile_lock
+    sys.path.pop(0)
+
+LOCKED_TOOLSETS = profile_lock.LOCKED_TOOLSETS
+ROOM_TOOLSETS = profile_lock.ROOM_TOOLSETS
+PERSONAL_TOOLSETS = profile_lock.PERSONAL_TOOLSETS
+ROOM_PLATFORM_TOOLSETS = profile_lock.ROOM_PLATFORM_TOOLSETS
 
 
 def read_config(path):
-    if not path.exists():
-        return {}
-    text = path.read_text()
     try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        import yaml
-        data = yaml.safe_load(text)
-    if data is None:
-        return {}
-    if not isinstance(data, dict):
-        raise SystemExit("Hermes config is not a mapping")
-    return data
+        return profile_lock.read_config(path)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 def provider_digest(path):
@@ -170,6 +165,7 @@ def main():
         ollama_port=os.environ.get("OLLAMA_LOCAL_PORT", "11434"),
         web_port=os.environ["WEB_PORT"], web_domain=os.environ["WEB_DOMAIN"],
         provider_path=credentials / "provider")
+    profile_lock.lock_named_profiles(config, personal=not room)
     os.environ["CHAT_PRIMARY_PROVIDER"] = model["provider"]
     os.environ["CHAT_PRIMARY_MODEL"] = model["default"]
     os.environ["CHAT_LOCAL_PICK"] = local_model if fallback else ""

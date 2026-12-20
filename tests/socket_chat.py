@@ -1,10 +1,56 @@
 """Exercise both mobile and browser chat through their respective ticket flows."""
+from http.client import HTTPConnection
 import json
 import sys
 import socket
+import time
+from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
-port, domain, cookies, ticket, native_ticket = json.load(sys.stdin)
+port, domain, cookies = json.load(sys.stdin)
+
+
+# One-use tickets expire after 30 seconds. Mint immediately before each dial.
+def socket_ticket(profile="", *, native=False):
+    path = "/api/auth/ws-ticket" if native else "/api/webapp/socket-ticket?socket=gateway"
+    if profile:
+        path += "&profile=" + profile
+    conn = HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request(
+        "POST",
+        path,
+        headers={
+            "Host": domain,
+            "Origin": "https://" + domain,
+            "X-Forwarded-Proto": "https",
+            "Content-Type": "application/json",
+            "Cookie": cookies,
+        },
+    )
+    response = conn.getresponse()
+    body = response.read()
+    conn.close()
+    if response.status != 200:
+        raise RuntimeError((profile, response.status, body[:120]))
+    return json.loads(body)["ticket"]
+
+
+def named_socket(profile):
+    last = None
+    for _ in range(12):
+        try:
+            return connect(
+                "ws://" + domain + "/api/ws?profile=" + profile,
+                sock=socket.create_connection(("127.0.0.1", port)),
+                proxy=None,
+                origin="https://" + domain,
+                additional_headers={"Cookie": cookies, "X-Forwarded-Proto": "https"},
+                subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + socket_ticket(profile)],
+            )
+        except (InvalidStatus, RuntimeError, OSError) as exc:
+            last = exc
+            time.sleep(0.5)
+    raise last
 
 
 def exercise_chat(ws, client):
@@ -20,7 +66,17 @@ def exercise_chat(ws, client):
         assert "durable-admission-v1" in rpc("runtime.describe")["result"]["capabilities"]
         roster = rpc("profiles.list", include_sessions=True)["result"]["profiles"]
         assert len(roster) == 1
-        assert rpc("profiles.create", name="blocked")["error"]["code"] == -32601
+        assert rpc("profiles.create", name="../etc")["error"]["code"] == -32602
+        created = rpc("profiles.create", name="fixture-agent", description="chat fixture",
+                      clone_channels=True, clone_all=True, no_alias=False)
+        assert created.get("result", {}).get("name") == "fixture-agent", created.get("error")
+        roster = rpc("profiles.list", include_sessions=True)["result"]["profiles"]
+        assert {row["name"] for row in roster} >= {"default", "fixture-agent"}
+        described = rpc("profiles.describe", name="fixture-agent")
+        assert described.get("result", {}).get("name") == "fixture-agent", described.get("error")
+        configured = rpc("profiles.configure", name="fixture-agent", soul="Stay on this family account.",
+                         enabled_toolsets=["terminal", "file", "memory"])
+        assert "result" in configured, configured.get("error")
     assert rpc("config.set")["error"]["code"] == -32601
     for method in ("connectors.list", "mcp.servers.list", "plugins.list", "toolsets.list"):
         frame = rpc(method)
@@ -51,6 +107,28 @@ def exercise_chat(ws, client):
     assert created["result"]["info"]["cwd"] == folder, created.get("error")
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    image = rpc("image.attach_bytes", session_id=session, filename="pixel.png", content_base64=png)
+    assert image["result"]["attached"], image.get("error")
+    staged = dict(path=image["result"]["path"], mime="image/png")
+    assert rpc("prompt.submit", session_id=session, text="blocked", submission_id="bad-image",
+               attachments=[dict(path="/etc/passwd", mime="image/png")])["error"]["code"] == -32601
+    assert rpc("image.attach", session_id=session, path="/etc/passwd")["error"]["code"] == -32601
+    print(client, "image staging and path restriction passed")
+    if client == "mobile":
+        with named_socket("fixture-agent") as named:
+            def named_rpc(method, **params):
+                named.send(json.dumps(dict(jsonrpc="2.0", id=method, method=method, params=params)))
+                while True:
+                    frame = json.loads(named.recv(timeout=45))
+                    if frame.get("id") == method:
+                        return frame
+            agent = named_rpc("session.create", source="gui")
+            info = agent.get("result", {}).get("info", {})
+            assert info.get("profile_name") == "fixture-agent", agent
+            assert str(info.get("cwd", "")).endswith("/workspace/general"), agent
+            assert info.get("enabled_toolsets") == ["connections", "household", "mcp", "memory", "skills"], info
+            assert "terminal" not in str(info.get("tools", {}))
     if client == "mobile":
         state = created["result"]
         def switch(payload, request):
@@ -79,7 +157,8 @@ def exercise_chat(ws, client):
     general = rpc("session.create", source="gui")
     assert general["result"]["info"]["cwd"].endswith("/general")
     assert "error" in rpc("session.cwd.set", session_id=session, cwd="/etc")
-    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello")
+    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello",
+               attachments=[staged])
     assert "result" in sent, sent.get("error")
     for _ in range(200):
         message = ws.recv(timeout=45)
@@ -90,12 +169,12 @@ def exercise_chat(ws, client):
         raise AssertionError("No answer")
 
 
-with connect("ws://" + domain + "/api/ws?ticket=" + native_ticket,
+with connect("ws://" + domain + "/api/ws?ticket=" + socket_ticket(native=True),
              sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
              additional_headers={"X-Forwarded-Proto": "https"}) as ws:
     exercise_chat(ws, "mobile")
 
 with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
              origin="https://" + domain, additional_headers={"Cookie": cookies, "X-Forwarded-Proto":"https"},
-             subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + ticket]) as ws:
+             subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + socket_ticket()]) as ws:
     exercise_chat(ws, "browser")

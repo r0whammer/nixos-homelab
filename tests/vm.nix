@@ -63,6 +63,7 @@ pkgs.testers.runNixOSTest {
           domain
           members
           rooms
+          serverOperators
           ;
         primaryLogin = "alex";
       };

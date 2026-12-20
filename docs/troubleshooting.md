@@ -82,9 +82,17 @@ If opening Hermes shows “Disabled on this family server” or sending returns
 `invalid_params`, reconnect after checking that capability. Preserve client IDs
 across retries so a previously accepted prompt cannot run twice under a new ID.
 
+A server review link lasts ten minutes and lives only in the review service memory. The path is `/server/` plus a 32-character id. Open that link on the same personal site that issued it. If you are signed out, Hermes sends you to login and then back to the review. Trailing punctuation from chat, such as a closing parenthesis, is ignored. You can also open `/server/` on your personal site to list pending requests. If the page says the review is incomplete or no longer available, ask the assistant for a new proposal. Restarting the review service also clears pending links. The generic unavailable page still means the password, host, or operator permission did not match.
+
 The built-in Hermes conversation also uses `profiles.list` to locate its chat
 within the member’s own gateway. Each family member has a separate OS user and
-Hermes home. Profile creation and switching remain blocked.
+Hermes home. A personal account can create extra agents in that home. Room
+accounts still cannot. Creating an agent uses the chat socket method
+`profiles.create`. A refusal of `Disabled on this family server` means that
+socket method is still closed. After creating an agent, open a new chat for it.
+That chat uses a gateway ticket minted for the named agent and `/api/ws?profile=`
+with that agent name. The launcher restores the host-tool lock on every named
+agent at restart.
 
 The mobile Model sheet lists providers from `model.options` and reads Fast,
 reasoning and the approval mode with `config.get`. A new chat also loads

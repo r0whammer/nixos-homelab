@@ -48,6 +48,7 @@ def guide(env):
                          "Check exit_code and stdout. " + ("Internet and LAN enabled." if env.get("WORK_NETWORK") else "Offline shell."))
         if not room:
             lines.append("Change this account's model, providers, skills, connections, plugins and MCP servers in its own settings. "
+                         "This account can also create extra agents in its own Hermes home. "
                          "Host terminal, file, browser and code tools stay unavailable.")
         if env.get("PERSONAL_WORKSPACE"):
             lines.append("Private /workspace persists across models. Each call starts in the chat folder. "
@@ -61,7 +62,9 @@ def guide(env):
         if env.get("SERVER_REQUESTS") == "1":
             lines.append("The workspace is isolated from the host. Use server_request permissions for household rights, "
                          "pending or status to check requests, propose for an exact root script. Show the script and your "
-                         "account's review link. A human must review and confirm in the browser within 10 minutes. "
+                         "account's review link on its own line, with nothing after the 32-character id. "
+                         "A human must review and confirm in the browser within 10 minutes. "
+                         "If the page asks them to sign in, they return to the same review after login. "
                          "Only status returns to chat. Never approve for the user or include secrets in scripts. "
                          "Host configuration lives in /etc/nixos and /etc/homelab/machine.json. Preserve the managed "
                          "deployment workflow and rollback checks. Keep secrets out of Git and the Nix store.")

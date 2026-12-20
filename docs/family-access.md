@@ -56,4 +56,8 @@ Removal disables the virtual host and the gateway after a successful deployment.
 
 To erase an **active** member instead, run `sudo bash /etc/nixos/scripts/remove-user.sh sam --delete` and type `DELETE sam` after deployment. The primary member is protected. This deletes live local data, without securely erasing disk blocks or removing encrypted snapshots. Reconcile backup retention separately.
 
-See [room accounts and household access](household.md) for wall-mounted tablets, shared lists and permissions.
+A personal account can create extra agents on its own Hermes site. Those agents stay inside that person's Unix account, workspace and tool lock. Room accounts cannot create agents. See [room accounts and household access](household.md) for wall-mounted tablets, shared lists and permissions.
+
+### Chat images
+
+Attach an image from your device in chat. Choose a model with vision support for image analysis. A connected cloud model can receive the image. Everyone using a room iPad can see its chats. Hermes stages uploads in the account's image cache. The gateway accepts uploaded image bytes and sends the images selected in the composer. Attaching arbitrary server paths stays disabled.

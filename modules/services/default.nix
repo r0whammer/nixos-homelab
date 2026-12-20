@@ -12,6 +12,12 @@ let
     mkdir -p "$out"
     cp ${./policy.py} "$out/policy.py"
     cp ${./gateway_policy.py} "$out/gateway_policy.py"
+    cp ${./profile_lock.py} "$out/profile_lock.py"
+  '';
+  launcherFiles = pkgs.runCommand "hermes-launcher" { } ''
+    mkdir -p "$out"
+    cp ${./launch.py} "$out/launch.py"
+    cp ${./profile_lock.py} "$out/profile_lock.py"
   '';
   instances = lib.mapAttrsToList (name: slot: {
     inherit name;
@@ -95,7 +101,9 @@ let
       a = "hermes-${i.name}";
       secrets = "/var/lib/homelab/secrets/${i.name}";
       key = "api:${secrets}/api";
-      launcher = "${pkgs.python3.withPackages (ps: [ ps.pyyaml ])}/bin/python3 ${./launch.py}";
+      launcher = "${
+        pkgs.python3.withPackages (ps: [ ps.pyyaml ])
+      }/bin/python3 ${launcherFiles}/launch.py";
     in
     lib.mkMerge [
       (identity a i.agentUid)

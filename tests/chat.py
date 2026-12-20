@@ -145,18 +145,24 @@ with fixture_home() as directory, ExitStack() as stack:
         data = reply.read()
     assert b"local-fixture-answer" in data and b"[DONE]" in data
     cookies = login(web, base.name, password)
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    upload = web_request(web, base.name, "/api/chat/image-upload", cookies,
+                         dict(data_url="data:image/png;base64," + png, filename="pixel.png"))[1]
+    assert upload["ok"] and upload["mime_type"] == "image/png"
     options = web_request(web, base.name, "/api/model/options", cookies)[1]
     assert any(p["slug"] == "custom:home-local" and "qwen3:4b-instruct-2507-q4_K_M" in p["models"]
                for p in options["providers"])
-    native_ticket = web_request(web, base.name, "/api/auth/ws-ticket", cookies, {})[1]["ticket"]
-    ticket = web_request(web, base.name, "/api/webapp/socket-ticket?socket=gateway", cookies, {})[1]["ticket"]
     python = next(line.split("'")[1] for line in Path(sys.argv[1]).read_text().splitlines()
                   if line.startswith("export HERMES_PYTHON="))
     discovered = set(json.loads(subprocess.check_output(
         [python, "-I", Path(__file__).with_name("gateway_inventory.py"), "--python", python], text=True)))
     assert discovered == gateway_policy.METHODS, sorted(discovered ^ gateway_policy.METHODS)
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
-                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=160)
+                   input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
+    named = json.loads((base / "agent/.hermes/profiles/fixture-agent/config.yaml").read_text())
+    assert named["platform_toolsets"]["cli"] == ["memory", "household", "skills", "connections", "mcp"]
+    assert "terminal" in named["agent"]["disabled_toolsets"]
+    assert (base / "agent/.hermes/profiles/fixture-agent/plugins/household").is_symlink()
     assert getattr(local, "project_ok", False), (getattr(local, "project_checked", False), "project routing")
     assert server.workspace_seen and local.workspace_seen
     assert local.calls and all(valid for valid, _ in local.calls)

@@ -47,7 +47,7 @@
           deadnix
           shellcheck
           gitleaks
-          python3
+          (python3.withPackages (ps: [ ps.pyyaml ]))
           openssh
         ];
       };
@@ -57,7 +57,7 @@
             nativeBuildInputs = with pkgs; [
               gitMinimal
               gnutar
-              python3
+              (python3.withPackages (ps: [ ps.pyyaml ]))
               openssh
               shellcheck
             ];

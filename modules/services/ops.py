@@ -40,6 +40,26 @@ def expire():
             del pending[key]
 
 
+REVIEW_PATH = re.compile(r"/server/([a-f0-9]{32})(?:/|[^/a-f0-9].*)?$")
+
+
+def request_host(value):
+    host = (value or "").strip().lower()
+    if host.count(":") == 1:
+        host = host.rsplit(":", 1)[0]
+    return host
+
+
+def parse_review_path(path):
+    raw = (path or "").split("?", 1)[0]
+    if raw in ("/server", "/server/"):
+        return "list", None
+    match = REVIEW_PATH.fullmatch(raw)
+    if match:
+        return "review", match[1]
+    return None, None
+
+
 def request(actor, data):
     if actor not in USERS.values() or not APPROVERS:
         raise ValueError
@@ -136,13 +156,32 @@ class Review(BaseHTTPRequestHandler):
         try:
             actor = self.headers["X-Server-Member"]
             domain = APPROVERS[actor]
-            match = re.fullmatch(r"/server/([a-f0-9]{32})", self.path)
-            if self.headers["Host"] != domain or not match:
+            kind, key = parse_review_path(self.path)
+            if request_host(self.headers["Host"]) != domain:
                 raise ValueError
-            key = match[1]
+            if kind is None:
+                self.page("This review link is incomplete or no longer available. Ask Hermes for a new review link.", 403)
+                return
+            if kind == "list":
+                if self.command != "GET":
+                    raise ValueError
+                with lock:
+                    expire()
+                    rows = [(item, row) for item, row in pending.items() if row["state"] == "pending"]
+                if not rows:
+                    self.page("<p>No server requests are waiting for review.</p>")
+                    return
+                items = "".join(
+                    f'<li><a style="color:white" href="/server/{item}">Review request from {html.escape(row["actor"])}</a></li>'
+                    for item, row in rows)
+                self.page("<p>Pending server requests:</p><ul>"+items+"</ul>")
+                return
             with lock:
                 expire()
-                row = pending[key]
+                row = pending.get(key)
+                if row is None:
+                    self.page("This review link is no longer available. Ask Hermes for a new review link.", 403)
+                    return
                 if self.command == "POST":
                     self.confirm(actor, domain, key, row)
                 body = f'<p>Requested by {html.escape(row["actor"])} · {row["state"]}</p>'
@@ -152,7 +191,7 @@ class Review(BaseHTTPRequestHandler):
                     row["tokens"][actor] = token
                     body += ('<strong>Full root access. Check every line, including files and downloads. '
                              'Reject anything you do not understand.</strong>'
-                             '<form method="post"><input type="hidden" name="token" value="'+token+'">'
+                             '<form method="post" action="/server/'+key+'"><input type="hidden" name="token" value="'+token+'">'
                              '<p>Confirm with your personal Hermes password. Never paste it into chat.</p>'
                              '<input type="password" name="password" required autocomplete="current-password">'
                              '<button name="action" value="reject">Reject</button>'

@@ -59,6 +59,7 @@ worker.register
 
 # Chat, session inspection and the reads official clients need to open a conversation.
 CHAT = frozenset("""
+image.attach_bytes image.detach
 client.capabilities commands.catalog gateway.capabilities insights.get model.options onboarding.state
 ping profiles.list prompt.cancel prompt.history.add prompt.history.list prompt.replace_queued
 prompt.resume_queue prompt.steer_queued prompt.submit runtime.describe session.account_usage session.activate
@@ -77,7 +78,8 @@ connectors.policy.get connectors.policy.set connectors.tools
 mcp.catalog mcp.servers.add mcp.servers.list mcp.servers.oauth.callback mcp.servers.oauth.cancel
 mcp.servers.oauth.poll mcp.servers.oauth.start mcp.servers.remove mcp.servers.set_api_key
 mcp.servers.status mcp.servers.test model.disconnect model.save_key
-plugins.catalog.lookup plugins.list plugins.manage projects.archive projects.create projects.for_cwd
+plugins.catalog.lookup plugins.list plugins.manage profiles.configure profiles.create
+profiles.describe profiles.get_asset profiles.set_asset projects.archive projects.create projects.for_cwd
 projects.get projects.list projects.project_sessions projects.set_active projects.tree projects.update
 reload.env reload.mcp session.cwd.set session.workspace.move skills.manage skills.reload
 tools.configure tools.list tools.show toolsets.list

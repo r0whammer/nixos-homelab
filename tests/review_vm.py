@@ -16,13 +16,14 @@ def request(domain, path, method="GET", body="", cookie="", origin=None):
     conn._create_connection = lambda *a, **kw: socket.create_connection(("127.0.0.1", 443), 5)
     headers = {"Cookie": cookie, "Origin": origin or "https://" + domain,
                "X-Household-Member": "trent",
-               "Content-Type": "application/json" if path.startswith("/auth") else "application/x-www-form-urlencoded"}
+               "Content-Type": "application/json" if path.startswith(("/auth", "/api/")) else "application/x-www-form-urlencoded"}
     conn.request(method, path, body, headers)
     result = conn.getresponse()
     cookies = "; ".join(v.split(";")[0] for k,v in result.getheaders() if k.lower() == "set-cookie")
     data = result.read().decode()
+    location = result.getheader("Location") or ""
     conn.close()
-    return result.status, cookies, data
+    return result.status, cookies, data, location
 
 
 for user, member in (("sam", "sam"), ("alex", "trent")):
@@ -30,10 +31,16 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
     path = "/household/1"
     assert request(host, path)[0] == 401
     pwd = Path("/run/test-" + member).read_text().strip()
-    code, cookie, _ = request(host, "/auth/password-login", "POST",
+    code, cookie, _, _ = request(host, "/auth/password-login", "POST",
                               json.dumps(dict(username=user, provider="basic", password=pwd)))
     assert code == 200 and cookie
-    code, _, html = request(host, path, cookie=cookie)
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    payload = json.dumps(dict(data_url="data:image/png;base64," + png, filename="pixel.png"))
+    upload = "/api/chat/image-upload"
+    assert request(host, upload, "POST", payload)[0] == 401
+    status, _, result, _ = request(host, upload, "POST", payload, cookie)
+    assert status == 200 and json.loads(result)["ok"], status
+    code, _, html, _ = request(host, path, cookie=cookie)
     if member == "sam":
         assert code == 403, code
         continue
@@ -49,12 +56,21 @@ import time
 link = Path("/run/test-ops-link").read_text().strip()
 assert link.startswith("https://" + host + "/server/")
 route = link.removeprefix("https://" + host)
-assert request(host, route)[0] == 401
-assert request("sam.hermes.home.arpa", route, cookie=cookie)[0] == 403
+code, _, _, location = request(host, route)
+assert code == 302 and location.startswith("/login?next=") and route in location, (code, location)
+code, _, page, _ = request("sam.hermes.home.arpa", route, cookie=cookie)
+assert code != 200 and "test-ops-complete" not in page, code
+code, _, listing, _ = request(host, "/server/", cookie=cookie)
+assert code == 200 and route in listing, listing
+code, _, page, _ = request(host, route + ")", cookie=cookie)
+assert code == 200 and "test-ops-complete" in page, code
+login = json.loads(request(host, "/auth/password-login", "POST",
+                           json.dumps(dict(username="alex", provider="basic", password=pwd, next=route)))[2])
+assert login.get("next") == route, login
 
 
 def confirmation(password):
-    code, _, page = request(host, route, cookie=cookie)
+    code, _, page, _ = request(host, route, cookie=cookie)
     assert code == 200 and "test-ops-complete" in page, code
     return urlencode(dict(token=re.search('name="token" value="([^"]+)"', page)[1],
                           password=password, action="run"))

@@ -75,7 +75,7 @@ def register(ctx):
                    "pending lists review links. status takes id. propose takes an exact self-contained ASCII Bash "
                    "script to run as root on the NixOS host after human approval. For room permissions use "
                    "household set ROOM read|edit|propose on|off. Never include secrets or execute mutable workspace "
-                   "files. Return the review link for the user's own domain. Never ask for passwords. "
+                   "files. Return the review link for the user's own domain on its own line, with nothing after the id. Never ask for passwords. "
                    "No change until approved. Output is only on the review page.", server_request,
                    ("operation",), ("script", "id"))
         expose(ctx, "run_python", "Use this to save and run Python scripts. Supply raw Python source with "
