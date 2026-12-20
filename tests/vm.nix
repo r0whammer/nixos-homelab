@@ -7,7 +7,18 @@ pkgs.testers.runNixOSTest {
   name = "family-headless";
   node.specialArgs = {
     inherit agent;
-    inheritSettings = settings;
+    inheritSettings = settings // {
+      additionalLans = [
+        {
+          cidr = "10.10.5.0/24";
+          ssh = false;
+        }
+        {
+          cidr = "10.10.6.0/24";
+          ssh = true;
+        }
+      ];
+    };
   };
   node.pkgsReadOnly = false;
   nodes.server = { pkgs, lib, ... }: {
@@ -65,6 +76,12 @@ pkgs.testers.runNixOSTest {
     server.wait_until_succeeds("ip netns exec client curl --resolve hermes.home.arpa:443:192.0.2.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/api/status", timeout=timedelta(minutes=15))
     server.succeed("ip addr add 198.51.100.1/24 dev lan0; ip netns exec client ip addr add 198.51.100.2/24 dev peer")
     server.fail(ssh + "trent@198.51.100.1 true")
+    for n in [5, 6]:
+        server.succeed(f"ip addr add 10.10.{n}.1/24 dev lan0; ip netns exec client ip addr add 10.10.{n}.2/24 dev peer")
+        server.succeed(f"ip netns exec client curl --resolve hermes.home.arpa:443:10.10.{n}.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/api/status")
+    server.fail(ssh.replace("Timeout=20", "Timeout=3") + "trent@10.10.5.1 true")
+    server.succeed(ssh + "trent@10.10.6.1 true")
+    server.fail("ip netns exec client curl --max-time 3 -ksS https://198.51.100.1/")
     server.wait_for_open_port(18001, addr="127.0.0.1")
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("python3 ${../scripts/probe.py}")

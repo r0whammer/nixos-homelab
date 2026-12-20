@@ -24,6 +24,9 @@ let
   link = rename "lan0" s.mac "ether";
   admitted = iface: ''
     iifname "${iface}" ip saddr ${s.trusted4} tcp dport { 22, 443 } accept
+    ${lib.concatMapStringsSep "\n" (lan: ''
+      iifname "${iface}" ip saddr ${lan.cidr} tcp dport ${if lan.ssh then "{ 22, 443 }" else "443"} accept
+    '') s.additionalLans}
     ${lib.optionalString (
       s.trusted6 != null
     ) ''iifname "${iface}" ip6 saddr ${s.trusted6} tcp dport { 22, 443 } accept''}

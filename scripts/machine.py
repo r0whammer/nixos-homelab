@@ -40,6 +40,16 @@ def validate(data):
     net = ipaddress.IPv4Network(data["trusted4"])
     require(any(net.subnet_of(ipaddress.ip_network(n)) for n in
                 ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]), "Use a private LAN CIDR")
+    lans = data.get("additionalLans", [])
+    require(isinstance(lans, list), "additionalLans must be a list")
+    seen = [net]
+    for lan in lans:
+        require(isinstance(lan, dict) and set(lan) == {"cidr", "ssh"} and type(lan["ssh"]) is bool
+                and isinstance(lan["cidr"], str), "Each LAN needs an IPv4 CIDR and explicit SSH boolean")
+        extra = ipaddress.IPv4Network(lan["cidr"])
+        require(str(extra) == lan["cidr"] and any(extra.subnet_of(n) for n in PRIVATE4)
+                and not any(extra.overlaps(n) for n in seen), "Use distinct private IPv4 network CIDRs")
+        seen.append(extra)
     if data.get("trusted6"):
         v6 = ipaddress.IPv6Network(data["trusted6"])
         require(v6.prefixlen >= 48 and not (v6.is_multicast or v6.is_link_local), "Invalid LAN IPv6 prefix")

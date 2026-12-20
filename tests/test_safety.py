@@ -68,6 +68,16 @@ class Safety(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(self.data | {"keys": []})
 
+    @patch("machine.fingerprint")
+    def test_additional_lans(self, _):
+        lan = {"cidr": "192.168.50.0/24", "ssh": False}
+        validate(self.data | {"additionalLans": [lan, {"cidr": "10.6.0.0/24", "ssh": True}]})
+        for invalid in [None, [lan, lan], [lan | {"ssh": "false"}], [{"cidr": "10.0.0.0/8"}],
+                        *[[lan | {"cidr": c}] for c in ("0.0.0.0/0", "192.168.40.0/25", "10.2.3.4/24",
+                                                         "8.8.8.0/24", "10.0.0.0/8 accept")]]:
+            with self.assertRaises(ValueError):
+                validate(self.data | {"additionalLans": invalid})
+
     def test_disabled_slots_not_reused(self):
         for action, name in [("add", "alice"), ("disable", "alice"), ("add", "bob"), ("add", "alice")]:
             change(self.data, action, name)

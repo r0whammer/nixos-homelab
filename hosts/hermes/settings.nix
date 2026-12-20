@@ -16,6 +16,7 @@
   proxies = { };
   # Static pages from modules/services/pages/NAME, e.g. { ha = { domain = "ha.home.arpa"; }; }
   pages = { };
+  additionalLans = [ ];
   trusted6 = null;
   # Optional explicit exception for a dedicated private inference server.
   inferenceServer = null;

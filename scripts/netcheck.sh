@@ -18,6 +18,7 @@ if [[ -r $machine ]]; then
   wifi=$(jq -r '.wifi.mac // empty' "$machine")
   echo "Ethernet MAC: $expected"
   echo "Wi-Fi fallback: $(jq -r 'if .wifi then "\(.wifi.ssid) on \(.wifi.mac)" else "not configured" end' "$machine")"
+  jq -r '.additionalLans[]? | "Additional LAN: \(.cidr) HTTPS\(if .ssh then " and SSH" else "" end)"' "$machine"
   echo "Trusted LAN: $(jq -r '.trusted4' "$machine")"
 else
   expected=

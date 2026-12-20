@@ -17,6 +17,12 @@ The console login screen shows the current `lan0` and `wifi0` addresses and refr
 
 The NixOS firewall also handles established connections and necessary control traffic such as ICMPv6. New application connections over IPv6 require an explicit trusted prefix. Do not include guest networks or enable NAT between guests and the trusted subnet. Devices on a shared subnet cannot be distinguished by VLAN after routing or source NAT. Use UniFi inter-VLAN rules as a second boundary. For a future routed UniFi VPN, add a separately reviewed source CIDR on the actual receiving interface and test from both VPN and guest Wi-Fi.
 
+## Additional routed VLANs
+
+Keep `trusted4` for the primary management subnet. In `/etc/homelab/machine.json` add a top-level field such as `"additionalLans": [{"cidr":"192.168.50.0/24","ssh":false}]`. Each entry allows HTTPS on both configured interfaces. Set `ssh` to true only for an administrative network. Use non-overlapping RFC1918 networks. Omit the list or set it to an empty array to remove additional access.
+
+Run `sudo bash /etc/nixos/scripts/deploy.sh --local` from the primary network. Verify a new SSH connection before confirming. UniFi must route the source network to the server, permit TCP 443 and optionally TCP 22, and provide local DNS on each VLAN. Check with `nslookup hermes.home.arpa` and `curl -I https://hermes.home.arpa/login`. Ping is disabled by design. Check Android Private DNS, VPNs and browser secure DNS if a phone reports ERR_NAME_NOT_RESOLVED while the gateway answers correctly.
+
 ## UniFi
 
 1. In Network → Clients find the recorded wired MAC. Open its settings, enable Fixed IP, select an unused address in the intended network, save, then renew with `sudo networkctl renew lan0` or reboot. Skip the reservation if using a conflict-free static address.
