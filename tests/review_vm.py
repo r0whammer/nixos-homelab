@@ -42,3 +42,33 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
     assert request(host, path, "POST", body, cookie, "https://sam.hermes.home.arpa")[0] == 403
     assert request(host, path, "POST", body, cookie)[0] == 200
     assert request(host, path, "POST", body, cookie)[0] == 403
+
+# Server review is separate from household decisions and only accepts a personal login.
+import time
+
+link = Path("/run/test-ops-link").read_text().strip()
+assert link.startswith("https://" + host + "/server/")
+route = link.removeprefix("https://" + host)
+assert request(host, route)[0] == 401
+assert request("sam.hermes.home.arpa", route, cookie=cookie)[0] == 403
+
+
+def confirmation(password):
+    code, _, page = request(host, route, cookie=cookie)
+    assert code == 200 and "test-ops-complete" in page, code
+    return urlencode(dict(token=re.search('name="token" value="([^"]+)"', page)[1],
+                          password=password, action="run"))
+
+
+assert request(host, route, "POST", confirmation("incorrect"), cookie)[0] == 403
+assert not Path("/run/test-ops-complete").exists()
+body = confirmation(pwd)
+assert request(host, route, "POST", body, cookie)[0] == 200
+assert request(host, route, "POST", body, cookie)[0] == 403
+for _ in range(40):
+    time.sleep(0.25)
+    if "exit 0" in request(host, route, cookie=cookie)[2]:
+        break
+else:
+    raise AssertionError("approved server job failed")
+assert Path("/run/test-ops-complete").read_text().strip() == "0"

@@ -12,6 +12,9 @@ let
         lib.concatMapStringsSep ", " toString s.roomWebPorts
       } } accept"
     }
+    ${lib.optionalString (
+      i.room == null && s.developmentNetwork
+    ) "meta skuid ${toString (i.agentUid + 2000)} jump development"}
     meta skuid ${toString i.agentUid} jump provider
   '';
 in
@@ -19,6 +22,13 @@ in
   networking.nftables.tables.family = {
     family = "inet";
     content = ''
+      chain development {
+        ip daddr 127.0.0.53 meta l4proto { udp, tcp } th dport 53 accept
+        fib daddr type local reject
+        ip daddr { 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/3 } reject
+        meta nfproto ipv4 meta l4proto { tcp, udp } accept
+        reject
+      }
       chain provider {
         ip daddr 127.0.0.53 meta l4proto { udp, tcp } th dport 53 accept
         ${lib.optionalString s.localInference "ip daddr 127.0.0.1 tcp dport 11434 accept"}

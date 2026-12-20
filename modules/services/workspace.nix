@@ -1,4 +1,11 @@
-{ pkgs, i, ... }:
+{
+  pkgs,
+  i,
+  lib,
+  network,
+  operator,
+  ...
+}:
 let
   unit = "work-${i.name}";
   home = "/var/lib/${unit}";
@@ -21,7 +28,11 @@ in
   systemd = {
     tmpfiles.rules = [ "d ${home} 0710 ${unit} ${unit} -" ];
     services."hermes-${i.name}" = {
-      environment.PERSONAL_WORKSPACE = "/workspace";
+      environment = {
+        PERSONAL_WORKSPACE = "/workspace";
+        SERVER_REQUESTS = if operator then "1" else "";
+        WORK_NETWORK = if network then "1" else "";
+      };
       serviceConfig = {
         BindReadOnlyPaths = [ "${home}:/workspace" ];
         SupplementaryGroups = [ unit ];
@@ -47,9 +58,25 @@ in
         gawk
         diffutils
         python3
-        gitMinimal
+        git
+        curl
+        openssh
+        jq
+        ripgrep
+        gnutar
+        gzip
+        unzip
+        nodejs
+        which
       ];
-      environment.HOME = "/workspace";
+      environment = {
+        HOME = "/workspace";
+        SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+        GIT_SSL_CAINFO = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+        CURL_CA_BUNDLE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+      };
+      requires = lib.optional network "nftables.service";
+      after = lib.optional network "nftables.service";
       serviceConfig = {
         User = unit;
         Group = unit;
@@ -64,24 +91,39 @@ in
           "/:ro"
           "/tmp:size=64M"
         ];
-        BindReadOnlyPaths = [ "/nix/store" ];
+        BindReadOnlyPaths = [
+          "/nix/store"
+          "${pkgs.bash}/bin/bash:/bin/sh"
+          "${pkgs.coreutils}/bin/env:/usr/bin/env"
+        ]
+        ++ lib.optionals network [
+          "/etc/resolv.conf"
+          "/etc/hosts"
+        ];
         BindPaths = [ "${home}:/workspace" ];
         PrivateDevices = true;
-        PrivateNetwork = true;
+        PrivateNetwork = !network;
         ProtectProc = "invisible";
         NoNewPrivileges = true;
         CapabilityBoundingSet = "";
         RestrictNamespaces = true;
-        RestrictAddressFamilies = "none";
+        RestrictAddressFamilies =
+          if network then
+            [
+              "AF_INET"
+              "AF_UNIX"
+            ]
+          else
+            "none";
         RestrictSUIDSGID = true;
         UMask = "0077";
         LimitCORE = 0;
-        LimitFSIZE = "64M";
-        RuntimeMaxSec = 20;
+        LimitFSIZE = "512M";
+        RuntimeMaxSec = 300;
         TimeoutStopSec = 2;
-        MemoryMax = "512M";
-        TasksMax = 48;
-        CPUQuota = "100%";
+        MemoryMax = "2G";
+        TasksMax = 128;
+        CPUQuota = "200%";
       };
     };
   };

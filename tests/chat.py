@@ -101,7 +101,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"WORK_SOCKET":"/unavailable", "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "WORK_SOCKET":"/unavailable", "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -127,5 +127,5 @@ with fixture_home() as directory, ExitStack() as stack:
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python"}, tools
+    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")

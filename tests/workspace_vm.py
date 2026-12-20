@@ -24,3 +24,14 @@ else:
               "python3 -c 'print(6*7)' > example")
     assert "Exit status 0" in out, out
     assert "42" in run("mkdir -p docs && mv example docs/ && echo edited >> docs/example && cat /workspace/docs/example | grep -B1 edited")
+
+import json
+with socket.socket(socket.AF_UNIX) as sock:
+    try:
+        sock.connect("/run/hermes-ops/submit")
+    except PermissionError:
+        assert sys.argv[1] == "room"
+    else:
+        assert sys.argv[1] == "personal"
+        sock.sendall(json.dumps(dict(operation="propose", script="id -u > /run/test-ops-complete")).encode()+b"\n")
+        print(json.loads(sock.makefile("rb").readline())["review"][0])

@@ -93,7 +93,13 @@ let
     in
     lib.mkMerge [
       (identity a i.agentUid)
-      (lib.mkIf (i.room == null) (import ./workspace.nix { inherit pkgs i; }))
+      (lib.mkIf (i.room == null) (
+        import ./workspace.nix {
+          inherit pkgs i lib;
+          network = s.developmentNetwork;
+          operator = lib.elem i.name s.serverOperators;
+        }
+      ))
       { users.users.${a}.extraGroups = [ "household" ]; }
       {
         systemd.services.${a} =
@@ -131,6 +137,7 @@ in
     ./caddy.nix
     ./egress.nix
     ./household.nix
+    ./ops.nix
   ];
 
   config = lib.mkMerge (
