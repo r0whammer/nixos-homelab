@@ -26,9 +26,22 @@ def exercise_chat(ws, client):
         frame = rpc(method)
         assert field in frame.get("result", {}), (method, frame.get("error"))
     print("Both native startup readiness checks answered")
-    created = rpc("session.create", source="gui", toolsets=["terminal"])
+    pick = dict(model="qwen3:4b-instruct-2507-q4_K_M", provider="custom:home-local")
+    created = rpc("session.create", source="gui", toolsets=["terminal"], **(pick if client == "browser" else {}))
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
+    if client == "mobile":
+        state = created["result"]
+        def switch(payload, request):
+            return rpc("session.mutate", session_id=session, request_id=request,
+                       expected_revision=state["revision"], expected_generation=state["execution_generation"],
+                       operation="model", payload=payload)
+        assert switch(dict(pick, base_url="https://example.invalid"), "blocked")["error"]["code"] == -32601
+        changed = switch(pick, "select-local")
+        assert changed["result"]["provider"] == pick["provider"]
+        state = changed["result"]
+        back = switch(dict(model="fixture", provider="custom"), "select-primary")
+        assert back["result"]["provider"] == "custom:home-primary"
     sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello")
     assert "result" in sent, sent.get("error")
     for _ in range(200):

@@ -59,6 +59,12 @@ class Model(BaseHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Model))
+    local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Model))
+    local.token = "ollama"
+    local.calls = []
+    local.requested = True
+    threading.Thread(target=local.serve_forever, daemon=True).start()
+    stack.callback(local.shutdown)
     server.token = secrets.token_hex(32)
     server.calls = []
     server.requested = server.saw_conflict = False
@@ -92,7 +98,8 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address})
+    start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+        "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
     req = request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(),
@@ -102,12 +109,17 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         data = reply.read()
     assert b"local-fixture-answer" in data and b"[DONE]" in data
     cookies = login(web, base.name, password)
+    options = web_request(web, base.name, "/api/model/options", cookies)[1]
+    assert any(p["slug"] == "custom:home-local" and "qwen3:4b-instruct-2507-q4_K_M" in p["models"]
+               for p in options["providers"])
     native_ticket = web_request(web, base.name, "/api/auth/ws-ticket", cookies, {})[1]["ticket"]
     ticket = web_request(web, base.name, "/api/webapp/socket-ticket?socket=gateway", cookies, {})[1]["ticket"]
     python = next(line.split("'")[1] for line in Path(sys.argv[1]).read_text().splitlines()
                   if line.startswith("export HERMES_PYTHON="))
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=100)
+    assert local.calls and all(valid for valid, _ in local.calls)
+    assert len(server.calls) >= 3
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}

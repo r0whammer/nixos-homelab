@@ -25,3 +25,16 @@ Paths below starting with `ID/` are relative to `/var/lib/homelab/secrets`. Dire
 | Restic password | `/var/lib/homelab/restic/password`, root | restic key add, test the replacement and remove the old key. Keep a separate offline copy |
 
 Back up credentials with corresponding databases. Keep the restic password and remote storage credentials independent of that backup. For a later move to sops-nix or agenix, provision a separate decryption identity out of band, encrypt only the desired source secrets, direct LoadCredential at root-only runtime outputs, rotate after migration and test cold boot. Without disk encryption the machine must be physically protected.
+
+## Choosing local inference for a conversation
+
+When a personal account has a remote primary provider and local inference is enabled,
+open the model picker beside the message box and choose the configured Qwen model under
+`home-local`. Select the original provider again to switch back. This changes the session
+only. New sessions can also select the local model before the first message. The default
+and automatic fallback remain configured separately. Accounts already using the local
+model do not need a duplicate picker entry. Room accounts stay local.
+
+Start a fresh chat for material you want to keep local. Switching a conversation back to
+a remote model can send earlier turns to that provider. Changing models cannot recall
+anything a remote provider already received.

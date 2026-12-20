@@ -1,5 +1,6 @@
 """Limit the pinned Webapp's multiplexed RPC socket to personal chat."""
 import os
+import re
 import sys
 from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
@@ -16,6 +17,22 @@ prompt.replace_queued prompt.resume_queue prompt.steer_queued model.options
 queue = _WSDispatchLanes.queue_request
 
 
+def allowed_pick(params):
+    if not isinstance(params, dict) or os.environ.get("ROOM") or not os.environ.get("CHAT_LOCAL_PICK"):
+        return False
+    model, provider = params.get("model"), params.get("provider")
+    if not isinstance(model, str) or not model:
+        return False
+    if model == os.environ.get("CHAT_LOCAL_PICK") and provider == "custom:home-local":
+        return True
+    if provider == "custom:home-primary" and os.environ.get("CHAT_PRIMARY_PROVIDER") == "custom":
+        return model == os.environ.get("CHAT_PRIMARY_MODEL")
+    if not provider or provider != os.environ.get("CHAT_PRIMARY_PROVIDER"):
+        return False
+    return model == os.environ.get("CHAT_PRIMARY_MODEL") or (
+        provider == "openai-codex" and bool(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}", model)))
+
+
 async def chat_only(self, req, **kwargs):
     method = req.get("method") if isinstance(req, dict) else None
     params = req.get("params", {}) if isinstance(req, dict) else {}
@@ -29,6 +46,14 @@ async def chat_only(self, req, **kwargs):
         req["params"] = {k: v for k, v in params.items() if k in (
             "request_id", "title", "reasoning", "client", "cols", "hidden")}
         req["params"]["source"] = "cli"
+        if allowed_pick(params):
+            req["params"].update(model=params["model"], provider=params["provider"])
+    if method == "session.mutate" and isinstance(params, dict) and params.get("operation") == "model":
+        pick = params.get("payload")
+        if allowed_pick(pick) and set(pick) <= {"model", "provider", "reasoning", "confirm"}:
+            if pick["provider"] == "custom":
+                pick["provider"] = "custom:home-primary"
+            return await queue(self, req, **kwargs)
     if method == "prompt.submit" and isinstance(params, dict) and params.get("attachments"):
         method = None
     if method == "session.mutate" and isinstance(req.get("params"), dict) and req["params"].get("operation") in ("archive", "rename", "compress", "rewind", "branch"):

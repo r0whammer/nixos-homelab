@@ -27,7 +27,7 @@ fallback = []
 if local_model:
     if int(os.environ["ROOM_CONTEXT"]) < 64000:
         raise SystemExit("Hermes requires a local context of at least 64000")
-    endpoint = "http://127.0.0.1:11434/v1"
+    endpoint = f"http://127.0.0.1:{int(os.environ.get('OLLAMA_LOCAL_PORT', '11434'))}/v1"
     os.environ["HOMELAB_OLLAMA_KEY"] = "ollama"
     local = dict(provider="custom", base_url=endpoint, api_mode="chat_completions",
                  context_length=int(os.environ["ROOM_CONTEXT"]), key_env="HOMELAB_OLLAMA_KEY")
@@ -38,6 +38,9 @@ if local_model:
 elif room:
     raise SystemExit("Room requires local inference")
 model = provider["model"]
+os.environ["CHAT_PRIMARY_PROVIDER"] = model["provider"]
+os.environ["CHAT_PRIMARY_MODEL"] = model["default"]
+os.environ["CHAT_LOCAL_PICK"] = local_model if fallback else ""
 if provider.get("variable"):
     os.environ[provider["variable"]] = provider["key"]
 os.environ["API_SERVER_KEY"] = key
@@ -54,6 +57,16 @@ policy = {
         "cronjob", "skills", "connections", "mcp", "session_search",
     ]},
 }
+if fallback:
+    # Fallback routes alone do not populate the authenticated model picker.
+    policy["custom_providers"] = [dict(
+        name="home-local", base_url=endpoint, key_env=local["key_env"], api_mode=local["api_mode"],
+        model=local_model, models={local_model: {"context_length": local["context_length"]}})]
+    if model["provider"] == "custom":
+        # A bare "custom" is relative to the active endpoint after a session switch.
+        policy["custom_providers"].append(dict(
+            name="home-primary", base_url=model["base_url"], key_env=model["key_env"],
+            api_mode=model["api_mode"], model=model["default"]))
 if room:
     # Room context is fixed by the operator, never inferred from a person's identity.
     policy["agent"]["system_prompt"] = (
