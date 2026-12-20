@@ -116,6 +116,8 @@ let
                 HERMES_MANAGED = "nixos";
                 MEMBER = i.login;
                 HOUSE_ZONE = s.timezone;
+                HOUSE_ROOMS = lib.concatStringsSep ", " (lib.attrValues s.rooms);
+                HOUSE_GPU = if s.pascalInference && s.localInference then "1" else "";
                 WORK_SOCKET = if i.room == null then "/run/work-${i.name}.sock" else "";
                 ROOM = if i.room == null then "" else i.room;
                 ROOM_MODEL = if s.localInference then s.roomModel else "";

@@ -66,3 +66,7 @@ After enabling `pascalInference`, reboot once so Nouveau unloads. Then confirm `
 ## Separate SSH and personal identities
 
 The optional `sshAdmin` machine setting selects the existing Linux administrator for SSH, console access and sudo. If unset, it defaults to `admin` (the primary Hermes member ID). On this server SSH remains `admin`, while the personal assistant, its slot 1 service, permission records and credential directory use `trent`. Keep `primaryLogin` set to `trent` to retain the landing page and subdomain. The disabled slot 4 is reserved as `retired4`. Do not reactivate that placeholder. The recovery copy under /var/lib/homelab/identity-backup is private to root. Rolling back to a generation before this rename also requires restoring the matching machine file, household database, service data and credentials while those services are stopped.
+
+## Assistant orientation
+
+The managed [home guide](../modules/services/household/home_guide.py) supplies the role, local tools, sharing rules, privacy limits and project workflow in Hermes' environment hints. The launcher selects only public account settings. Change the guide in the repository and redeploy. A per-account digest in `.family-guide-version` requests a native prompt refresh on the next turn when the rendered guide changes. Existing chat history and pinned tool lists stay intact. Start a new chat if an older session lacks a recently added tool. The guide is descriptive. Enforcement remains in the gateway, service mounts, household database and review service.

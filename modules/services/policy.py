@@ -9,13 +9,14 @@ from tui_gateway.ws import _WSDispatchLanes
 
 sys.path.insert(0, os.environ["HOUSEHOLD_PLUGIN"])
 import project_space
+import home_guide
 sys.path.pop(0)
 
 
 def sandbox_hints():
     # Pinned upstream otherwise advertises the gateway's own home and scratch path.
     if os.environ.get("ROOM") or not os.environ.get("WORK_SOCKET"):
-        return ["Shared room assistant. Only shared_files can read approved files. No terminal."]
+        return ["Shared room assistant. No terminal or private workspace."]
     folder = project_space.current() if os.getenv("PERSONAL_WORKSPACE") else ""
     return ["Host: isolated Linux workspace\nUser home directory: /workspace\n"
             f"Current working directory: /workspace/{folder}\nScratch directory: /tmp (one command only). "
@@ -122,4 +123,5 @@ async def chat_only(self, req, **kwargs):
 
 
 _WSDispatchLanes.queue_request = chat_only
+home_guide.install()
 sys.exit(main())
