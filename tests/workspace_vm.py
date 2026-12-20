@@ -19,8 +19,8 @@ if sys.argv[1] == "room":
     else:
         raise AssertionError("room accessed a personal workspace")
 else:
-    out = run("set -e; test ! -e /etc/homelab; test ! -e /var/lib/hermes-trent; "
+    out = run("set -e; test \"$PWD\" = /workspace; test \"$HOME\" = /workspace; test ! -e /etc/homelab; test ! -e /var/lib/hermes-trent; "
               "test ! -e /run/credentials; test ! -e /run/household; "
               "python3 -c 'print(6*7)' > example")
     assert "Exit status 0" in out, out
-    assert "42" in run("cat example")
+    assert "42" in run("mkdir -p docs && mv example docs/ && echo edited >> docs/example && cat /workspace/docs/example | grep -B1 edited")

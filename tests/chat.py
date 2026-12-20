@@ -22,6 +22,10 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        prompt = str([m for m in body.get("messages", []) if m.get("role") == "system"])
+        if "Current working directory: /workspace" in prompt:
+            self.server.workspace_seen = True
+        assert ".hermes/cache/scratch" not in prompt
         self.server.calls.append((self.headers.get("Authorization") == "Bearer " + self.server.token,
                                   [tool["function"]["name"] for tool in body.get("tools", [])]))
         answer = {"role": "assistant", "content": "local-fixture-answer"}
@@ -117,6 +121,7 @@ with fixture_home() as directory, ExitStack() as stack:
                   if line.startswith("export HERMES_PYTHON="))
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=100)
+    assert server.workspace_seen and local.workspace_seen
     assert local.calls and all(valid for valid, _ in local.calls)
     assert len(server.calls) >= 3
     assert server.saw_conflict, "Hermes did not return the household warning to the model"

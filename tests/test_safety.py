@@ -203,6 +203,8 @@ class Safety(unittest.TestCase):
         with patch("machine.fingerprint"):
             validate(data)
             for options in (dict(approvers=["kitchen"]), dict(localInference=False),
+                            dict(pascalInference=True, localInference=False),
+                            dict(pascalInference="yes"),
                             dict(roomLans=["192.168.99.0/24"]), dict(roomWebPorts=[0])):
                 with self.assertRaises(ValueError):
                     validate(data | options)

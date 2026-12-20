@@ -18,14 +18,13 @@ The official [gateway Webapp](https://github.com/NousResearch/hermes-agent/blob/
 | `/var/lib/homelab/install` | initial resumable install snapshot, never deployed automatically |
 | `/var/lib/homelab/secrets/ID` | root-only credentials and provider selection |
 | `/var/lib/hermes-ID/.hermes` | agent state, memories, skills, logs and generated policy |
-| `/var/lib/hermes-ID/workspace` | private working directory |
-
+| `/var/lib/work-ID` | personal command workspace, mounted at `/workspace` |
 | `/var/lib/caddy` | internal CA and site certificates |
 | `/var/lib/homelab/restic` | optional repository locator and password |
 
 ## Optional inference and expansion
 
-The GTX 1080 is Pascal. [NVIDIA's support matrix](https://docs.nvidia.com/datacenter/tesla/drivers/latest/cuda-toolkit-driver-and-architecture-matrix.html) ends Pascal at R580 and CUDA 12.x. Hardware capability alone does not establish that a packaged inference engine contains sm_61 kernels. No proprietary NVIDIA stack or CUDA acceleration is selected. The remote setup needs neither.
+The server has a GeForce GTX 1070 (Pascal, 8 GiB). Set both `localInference` and `pascalInference` to true in the machine JSON to opt into proprietary NVIDIA 580 and Ollama Vulkan. Reboot after changing drivers. After sending a local prompt, check `ollama ps` for GPU placement and `nvidia-smi` for memory usage. The 65,536-token context uses a quantized q4_0 KV cache with flash attention to reduce memory pressure. Cache quantization can affect long-context accuracy. Set `pascalInference` to false, redeploy and reboot to return to CPU operation.
 
 For CPU inference set `localInference = true;` in settings, deploy and run `sudo ollama pull llama3.2:1b` explicitly. Choose custom, the pulled model ID, `http://127.0.0.1:11434/v1` and a blank key. This is a shared model service. Avoid embedding personal information in model definitions. For a dedicated LAN endpoint configure `inferenceServer = { address = "192.168.40.8"; port = 443; };` with its actual IPv4 and HTTPS port, then use a matching trusted HTTPS URL in provider setup. That exception applies to every agent. Install a private provider CA separately if necessary.
 

@@ -15,6 +15,7 @@
 - DNS failure? Compare `nslookup hermes.home.arpa` with the actual lease. Confirm the client uses the UniFi resolver and test the SSH tunnel. Certificate errors call for a trusted public root, accurate time and the exact hostname.
 - A 502 just after startup can mean Hermes Webapp is still initializing. Run `sudo bash /etc/nixos/scripts/healthcheck.sh` and `sudo systemctl status caddy hermes-trent nftables`. Check `sudo journalctl -b -u caddy -u hermes-trent`, `df -h` and `sudo systemctl show hermes-trent -p NRestarts -p Result`. Verify credential files exist and are root-only without printing them.
 - For delayed Internet check `resolvectl status`, `timedatectl status` and `curl -I https://cache.nixos.org`. DNS and HTTPS need to work for remote providers. Retry the message after connectivity returns. Use `sudo systemctl restart hermes-trent` if needed. Check provider balance, model ID, credentials, outbound rules and provider availability separately. A passing health check makes no billable request and cannot prove model access.
+- Local model stuck on CPU? Confirm `"pascalInference": true` in machine.json, reboot after the NVIDIA driver change, then check `lspci -nnk | grep -A3 NVIDIA`, `nvidia-smi` and `ollama ps`. A 65,536-token context on the 8 GiB card depends on the quantized KV cache. If the driver fails to boot, select the previous systemd-boot generation.
 
 ## Locked out or wrong network
 

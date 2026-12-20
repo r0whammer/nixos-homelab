@@ -17,9 +17,10 @@ plugin = config / "plugins/household"
 if plugin.is_symlink():
     plugin.unlink()
 plugin.symlink_to(os.environ["HOUSEHOLD_PLUGIN"], target_is_directory=True)
-workspace = home / "workspace"
+workspace = Path(os.environ.get("PERSONAL_WORKSPACE") or home / "workspace")
 workspace.mkdir(exist_ok=True)
 os.chdir(workspace)
+os.environ["TERMINAL_CWD"] = str(workspace)
 provider = json.loads((credentials / "provider").read_text())
 room = os.environ.get("ROOM")
 local_model = os.environ.get("ROOM_MODEL")

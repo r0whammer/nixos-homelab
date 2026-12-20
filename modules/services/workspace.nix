@@ -17,61 +17,72 @@ in
     group = unit;
     inherit home;
   };
-  systemd.sockets.${unit} = {
-    wantedBy = [ "sockets.target" ];
-    socketConfig = {
-      ListenStream = "/run/${unit}.sock";
-      SocketMode = "0600";
-      SocketUser = "hermes-${i.name}";
-      Accept = true;
-      MaxConnections = 2;
+  # Both services see the same directory. Only the isolated worker can write it.
+  systemd = {
+    tmpfiles.rules = [ "d ${home} 0710 ${unit} ${unit} -" ];
+    services."hermes-${i.name}" = {
+      environment.PERSONAL_WORKSPACE = "/workspace";
+      serviceConfig = {
+        BindReadOnlyPaths = [ "${home}:/workspace" ];
+        SupplementaryGroups = [ unit ];
+      };
     };
-  };
-  systemd.services."${unit}@" = {
-    path = with pkgs; [
-      bash
-      coreutils
-      findutils
-      gnugrep
-      gnused
-      gawk
-      diffutils
-      python3
-      gitMinimal
-    ];
-    environment.HOME = home;
-    serviceConfig = {
-      User = unit;
-      Group = unit;
-      StateDirectory = unit;
-      StateDirectoryMode = "0700";
-      WorkingDirectory = home;
-      StandardInput = "socket";
-      StandardOutput = "socket";
-      StandardError = "null";
-      ExecStart = runner;
-      TemporaryFileSystem = [
-        "/:ro"
-        "/tmp:size=64M"
+    sockets.${unit} = {
+      wantedBy = [ "sockets.target" ];
+      socketConfig = {
+        ListenStream = "/run/${unit}.sock";
+        SocketMode = "0600";
+        SocketUser = "hermes-${i.name}";
+        Accept = true;
+        MaxConnections = 2;
+      };
+    };
+    services."${unit}@" = {
+      path = with pkgs; [
+        bash
+        coreutils
+        findutils
+        gnugrep
+        gnused
+        gawk
+        diffutils
+        python3
+        gitMinimal
       ];
-      BindReadOnlyPaths = [ "/nix/store" ];
-      BindPaths = [ home ];
-      PrivateDevices = true;
-      PrivateNetwork = true;
-      ProtectProc = "invisible";
-      NoNewPrivileges = true;
-      CapabilityBoundingSet = "";
-      RestrictNamespaces = true;
-      RestrictAddressFamilies = "none";
-      RestrictSUIDSGID = true;
-      UMask = "0077";
-      LimitCORE = 0;
-      LimitFSIZE = "64M";
-      RuntimeMaxSec = 20;
-      TimeoutStopSec = 2;
-      MemoryMax = "512M";
-      TasksMax = 48;
-      CPUQuota = "100%";
+      environment.HOME = "/workspace";
+      serviceConfig = {
+        User = unit;
+        Group = unit;
+        StateDirectory = unit;
+        StateDirectoryMode = "0710";
+        WorkingDirectory = "/workspace";
+        StandardInput = "socket";
+        StandardOutput = "socket";
+        StandardError = "null";
+        ExecStart = runner;
+        TemporaryFileSystem = [
+          "/:ro"
+          "/tmp:size=64M"
+        ];
+        BindReadOnlyPaths = [ "/nix/store" ];
+        BindPaths = [ "${home}:/workspace" ];
+        PrivateDevices = true;
+        PrivateNetwork = true;
+        ProtectProc = "invisible";
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        RestrictNamespaces = true;
+        RestrictAddressFamilies = "none";
+        RestrictSUIDSGID = true;
+        UMask = "0077";
+        LimitCORE = 0;
+        LimitFSIZE = "64M";
+        RuntimeMaxSec = 20;
+        TimeoutStopSec = 2;
+        MemoryMax = "512M";
+        TasksMax = 48;
+        CPUQuota = "100%";
+      };
     };
   };
 }

@@ -8,6 +8,9 @@ if [[ $scope == all ]]; then
     for path in "/var/lib/hermes-$member" "/var/lib/webui-$member" "/var/lib/homelab/secrets/$member"; do
       if [[ -d $path ]]; then paths+=("$path"); fi
     done
+    if [[ -d /var/lib/work-$member ]]; then
+      paths+=("/var/lib/work-$member")
+    fi
   done
 fi
 quiesce

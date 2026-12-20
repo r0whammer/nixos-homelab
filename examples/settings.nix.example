@@ -16,5 +16,6 @@
   # Static pages from modules/services/pages/NAME, e.g. { ha = { domain = "ha.home.arpa"; }; }
   pages = { };
   localInference = false;
+  pascalInference = false;
   inferenceServer = null;
 }

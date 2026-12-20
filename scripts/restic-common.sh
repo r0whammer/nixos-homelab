@@ -11,6 +11,10 @@ units=()
 collect() {
   paths+=("/var/lib/hermes-$1" "/var/lib/homelab/secrets/$1")
   units+=("hermes-$1.service")
+  if [[ -d /var/lib/work-$1 ]]; then
+    paths+=("/var/lib/work-$1")
+    units+=("work-$1.socket")
+  fi
 }
 if [[ $scope == all ]]; then
   for member in $(jq -r '.members|keys[]' "$machine"); do collect "$member"; done

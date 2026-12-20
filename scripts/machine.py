@@ -68,6 +68,9 @@ def validate(data):
     require(all(type(port) is int and 1 <= port <= 65535 for port in data.get("roomWebPorts", [])), "Invalid room port")
     rooms = data.get("rooms", {})
     approvers = data.get("approvers", [])
+    require(data.get("pascalInference", False) in (True, False), "pascalInference must be true or false")
+    require(not data.get("pascalInference") or data.get("localInference") is True,
+            "Pascal GPU inference requires localInference")
     require(isinstance(rooms, dict) and (not rooms or data.get("localInference") is True)
             and admin not in rooms and all(name in data["members"] and isinstance(label, str)
             and re.fullmatch(r"[A-Za-z0-9 ]{1,48}", label) for name, label in rooms.items()), "Invalid room roster")

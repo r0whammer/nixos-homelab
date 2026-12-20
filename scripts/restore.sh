@@ -7,6 +7,10 @@ stage=$(mktemp -d /var/lib/homelab/restore.XXXXXXXX)
 echo "Restoring to $stage. The previous state will be retained there."
 restic restore "$snapshot" --verify --target "$stage"
 for path in "${paths[@]}"; do
+  # Older snapshots may predate personal workspaces.
+  if [[ $path == /var/lib/work-* && ! -e $stage$path ]]; then
+    continue
+  fi
   [[ -d $stage$path && ! -L $stage$path ]] || fail "Missing $path in snapshot. Check active roster."
 done
 if [[ $scope == all ]]; then
@@ -19,12 +23,16 @@ read -r -p "Type RESTORE $scope to replace active application state: " confirm
 quiesce
 trap - EXIT
 for path in "${paths[@]}"; do
+  if [[ $path == /var/lib/work-* && ! -e $stage$path ]]; then
+    continue
+  fi
   mkdir -p "$stage/previous$(dirname "$path")"
   if [[ -e $path ]]; then mv -- "$path" "$stage/previous$path"; fi
   mv -- "$stage$path" "$path"
 done
 for u in "${units[@]}"; do
   user=${u%.service}
+  user=${user%.socket}
   chown -hR "$user:$user" "/var/lib/$user"
 done
 systemctl start "${units[@]}"

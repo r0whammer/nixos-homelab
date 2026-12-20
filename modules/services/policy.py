@@ -2,8 +2,21 @@
 import os
 import re
 import sys
+from agent import prompt_builder
 from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
+
+def sandbox_hints():
+    # Pinned upstream otherwise advertises the gateway's own home and scratch path.
+    if os.environ.get("ROOM") or not os.environ.get("WORK_SOCKET"):
+        return ["Shared room assistant. No filesystem or terminal access."]
+    return ["Host: isolated Linux workspace\nUser home directory: /workspace\n"
+            "Current working directory: /workspace\nScratch directory: /tmp (one command only). "
+            "Use workspace_shell for file and directory operations and run_python for scripts. "
+            "Use relative paths. Files persist across commands and models in this account."]
+
+
+prompt_builder._local_host_hints = sandbox_hints
 
 ALLOWED = set("""
 profiles.list runtime.describe client.capabilities setup.status setup.runtime_check onboarding.state

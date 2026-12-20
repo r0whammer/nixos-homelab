@@ -10,6 +10,7 @@
   locale = "en_US.UTF-8";
   localHomeAssistant = false;
   localInference = false;
+  pascalInference = false;
   rooms = { };
   # Only explicitly selected home LANs, never the VPN client exception.
   roomLans = [ ];

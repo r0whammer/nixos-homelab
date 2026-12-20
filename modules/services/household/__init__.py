@@ -175,7 +175,7 @@ def search(args):
 def run_python(args):
     import base64
     source = args["source"]
-    filename = args.get("filename") or "script.py"
+    filename = (args.get("filename") or "script.py").removeprefix("/workspace/").removeprefix("./")
     if not re.fullmatch(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*[.]py", filename):
         return {"error": "Use a relative Python filename like example.py"}
     if not source.strip() or len(source.encode()) > 22000:
