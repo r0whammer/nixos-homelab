@@ -2,9 +2,10 @@
 
 ## Installation and cold boot
 
-- Missing Wi-Fi on the ISO? Check `nmcli device status`, `rfkill list`, `lspci -nnk`, `lsusb` and `sudo dmesg | grep -i firmware`. Unblock the radio, use a newer minimal ISO or use USB tethering. Do not import a connection profile into the installed system.
+- Missing Wi-Fi on the ISO? Check `nmcli device status`, `rfkill list`, `lspci -nnk`, `lsusb` and `sudo dmesg | grep -i firmware`. Unblock the radio, use a newer minimal ISO or use USB tethering. The installer offers to reuse the ISO's WPA2/WPA3-personal Wi-Fi as a fallback for the installed system and never imports other profile types.
 - No PCI Ethernet interface? Check firmware onboard LAN, `lspci -nnk -d ::0200`, `ip -br link`, `sudo ethtool -i INTERFACE` and `sudo ethtool -P INTERFACE`. A missing driver requires a supported kernel/module or another NIC. The installer deliberately stops before erasure if it cannot identify a PCI wired controller.
 - No UniFi lease? Confirm power, link lights, cable, switch port VLAN and DHCP pool. Search by permanent MAC, including offline clients. A static host might have no lease. Check the boot order and remove the USB. Attach a monitor if POST stalls, disable keyboard-error halts, and check systemd-boot. Hold Space during boot and try a previous generation.
+- Server never appears on the network? Read the addresses on its login screen. Log in at the console and run `sudo netcheck`, or boot the USB and run `sudo bash /tmp/install.sh --diagnose` for a read-only report from the installed disk. A warning that no device has the expected Ethernet MAC means the NIC or driver changed. `cable none` points to the cable or switch port.
 - Link or DHCP failure with existing SSH access? Use `networkctl status lan0`, `ip -br addr`, `ip route`, `sudo ethtool lan0`, `sudo journalctl -b -u systemd-networkd` and `sudo networkctl renew lan0`. Compare permanent MAC with machine.json. A missing lan0 may indicate a replaced controller, wrong MAC or driver failure.
 
 ## Access

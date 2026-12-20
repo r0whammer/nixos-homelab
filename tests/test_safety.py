@@ -110,6 +110,58 @@ class Safety(unittest.TestCase):
                 patch("builtins.input", side_effect=["", "2"]), self.assertRaisesRegex(ValueError, "No administrator"):
             keys("r0whammer")
 
+    def test_wifi_from_iso_networkmanager(self):
+        from machine import nm_fields, wifi_connection
+        self.assertEqual(nm_fields(r"Home\:5G:802-11-wireless:wlp3s0"), ["Home:5G", "802-11-wireless", "wlp3s0"])
+        answers = {
+            ("nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"):
+                "Wired:802-3-ethernet:eno1\nHome\\:5G:802-11-wireless:wlp3s0",
+            "802-11-wireless.ssid": "Home\\:5G",
+            "802-11-wireless-security.key-mgmt": "sae",
+            "802-11-wireless-security.psk": "correct horse battery",
+            ("ethtool", "-P", "wlp3s0"): "Permanent address: 3c:21:9c:00:11:22",
+        }
+
+        def fake(*args):
+            return answers.get(args) or answers[args[4]]
+
+        with patch("machine.output", side_effect=fake):
+            (wifi, psk), reason = wifi_connection()
+        self.assertIsNone(reason)
+        self.assertEqual(wifi, {"ssid": "Home:5G", "mac": "3c:21:9c:00:11:22"})
+        self.assertEqual(psk, "correct horse battery")
+        answers["802-11-wireless-security.key-mgmt"] = "wpa-eap"
+        with patch("machine.output", side_effect=fake):
+            found, reason = wifi_connection()
+        self.assertIsNone(found)
+        self.assertIn("personal", reason)
+
+    def test_wifi_and_console_validation(self):
+        from machine import valid_psk
+        good = self.data | {"wifi": {"ssid": "Home", "mac": "3c:21:9c:00:11:22"}, "console": True}
+        with patch("machine.fingerprint"):
+            validate(good)
+            for wifi in ({"ssid": 'Bad"Name', "mac": "3c:21:9c:00:11:22"},
+                         {"ssid": "Home", "mac": "02:00:00:00:00:01"},
+                         {"ssid": "x" * 33, "mac": "3c:21:9c:00:11:22"},
+                         {"ssid": "Home", "mac": "3c:21:9c:00:11:22", "psk": "leak"}):
+                with self.assertRaises(ValueError):
+                    validate(good | {"wifi": wifi})
+            with self.assertRaises(ValueError):
+                validate(good | {"console": "yes"})
+        self.assertTrue(valid_psk("eightchr"))
+        self.assertTrue(valid_psk("a" * 64))
+        self.assertFalse(valid_psk("short"))
+        self.assertFalse(valid_psk("line\nbreak!"))
+
+    def test_secret_files_are_root_only(self):
+        from provision import write_secret
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "lib/wifi.conf"
+            write_secret(path, "psk_fallback=correct horse")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_text(), "psk_fallback=correct horse\n")
+
     def test_detected_lans(self):
         text4 = "3: wlan0    inet 192.168.5.209/24 brd 192.168.5.255 scope global dynamic noprefixroute wlan0\n"
         self.assertEqual(lans4(text4), [("192.168.5.0/24", "wlan0")])

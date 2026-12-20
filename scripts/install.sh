@@ -16,14 +16,28 @@ rev=${HOMELAB_REV:-main}
 [[ $repo =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]] || die "Invalid GitHub owner/repo."
 [[ $rev == main || $rev =~ ^[0-9a-f]{40}$ ]] || die "Use main or a full commit hash."
 getent ahosts github.com >/dev/null || die "DNS unavailable. Connect using sudo nmtui."
+base=github:NixOS/nixpkgs/458eea23fac6699754aa45b16e705cbb3ce75ef3
+if [[ ${1:-} == --diagnose ]]; then
+  # Read-only look at an installed server that never came online. Nothing is written.
+  part=/dev/disk/by-partlabel/disk-system-root
+  [[ -e $part ]] || die "No installed server disk found ($part)."
+  work=$(mktemp -d /run/homelab-diagnose.XXXXXXXX)
+  trap 'umount "$work/root" 2>/dev/null || true; rm -rf -- "$work"' EXIT
+  mkdir "$work/root"
+  mount -o ro,noload "$part" "$work/root"
+  curl -fsSL --retry 4 "https://raw.githubusercontent.com/$repo/$rev/scripts/netcheck.sh" -o "$work/netcheck.sh"
+  nix shell "$base#ethtool" "$base#jq" "$base#iproute2" -c bash "$work/netcheck.sh" --root "$work/root"
+  echo
+  echo "Diagnosis finished. Take a photo of this screen. Nothing on the disk was changed."
+  exit 0
+fi
 curl -fsSL --retry 4 --retry-all-errors --connect-timeout 15 https://cache.nixos.org/nix-cache-info >/dev/null ||
   die "Check Internet connectivity and system clock."
 work=$(mktemp -d /run/homelab.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 # Pin bootstrap tools even before Git is available.
-base=github:NixOS/nixpkgs/458eea23fac6699754aa45b16e705cbb3ce75ef3
 # shellcheck disable=SC2016
-nix shell "$base#git" "$base#python3" "$base#ethtool" "$base#pciutils" -c bash -euc '
+nix shell "$base#git" "$base#python3" "$base#ethtool" "$base#pciutils" "$base#mkpasswd" -c bash -euc '
   cd "$1"
   git init -q repo
   cd repo

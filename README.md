@@ -23,7 +23,7 @@ Publish the reviewed repository at `r0whammer/nixos-homelab` on `main` first. Bo
 curl -fsSL https://raw.githubusercontent.com/r0whammer/nixos-homelab/main/scripts/install.sh -o /tmp/install.sh && sudo bash /tmp/install.sh
 ```
 
-**The final ERASE confirmation destroys the selected disk.** Save the SSH host fingerprint and Ethernet MAC. Choose power off, remove the USB, move to the utility room, connect Ethernet and power, and boot headless. Wi-Fi settings stay on the ISO.
+**The final ERASE confirmation destroys the selected disk.** Save the SSH host fingerprint and Ethernet MAC. Keep the Wi-Fi fallback and console login choices unless you have a reason not to. Choose power off, remove the USB, move to the utility room, connect Ethernet and power, and boot headless. Wi-Fi settings stay on the ISO.
 
 ## First boot and login
 

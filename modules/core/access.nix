@@ -1,6 +1,12 @@
-{ inheritSettings, ... }:
+{
+  lib,
+  pkgs,
+  inheritSettings,
+  ...
+}:
 let
-  inherit (inheritSettings) admin keys;
+  # console enables a console-only password. SSH below still accepts public keys only.
+  inherit (inheritSettings) admin keys console;
 in
 {
   users = {
@@ -9,12 +15,39 @@ in
       root.hashedPassword = "!";
       ${admin} = {
         isNormalUser = true;
-        hashedPassword = "!";
         extraGroups = [ "wheel" ];
         openssh.authorizedKeys.keys = keys;
-      };
+      }
+      // (
+        if console then
+          { hashedPasswordFile = "/var/lib/homelab/console-password"; }
+        else
+          { hashedPassword = "!"; }
+      );
     };
   };
+  environment.systemPackages = [
+    pkgs.mkpasswd
+    (pkgs.writeShellApplication {
+      name = "netcheck";
+      runtimeInputs = with pkgs; [
+        coreutils
+        gnugrep
+        ethtool
+        iproute2
+        jq
+        openssh
+        systemd
+      ];
+      text = builtins.readFile ../../scripts/netcheck.sh;
+    })
+  ];
+  assertions = [
+    {
+      assertion = lib.isBool console;
+      message = "console must be true or false.";
+    }
+  ];
   security.sudo = {
     enable = true;
     execWheelOnly = true;

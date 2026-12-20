@@ -1,5 +1,6 @@
 """Second stage, run from the checkout on the live system."""
 import argparse
+import getpass
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ from machine import (
     parse_keys,
     require,
     validate,
+    wifi_connection,
 )
 from prompt import ask_default, ask_ipv4_cidr, ask_ipv6_cidr, ask_matching, choose
 
@@ -141,6 +143,53 @@ def pick_addressing(data):
     )
 
 
+def pick_wifi():
+    found, reason = wifi_connection()
+    if not found:
+        print(f"Wi-Fi fallback unavailable: {reason}. The server will use Ethernet only.")
+        return None, None
+    wifi, psk = found
+    selection = choose(
+        "Wi-Fi fallback. Ethernet stays preferred; Wi-Fi carries traffic only without a wired route.",
+        [f"Save the ISO's Wi-Fi {wifi['ssid']} as a fallback", "Ethernet only"],
+        1,
+    )
+    return (wifi, psk) if selection == 1 else (None, None)
+
+
+def pick_console(admin):
+    selection = choose(
+        "Login at the server's own screen and keyboard. SSH stays key-only either way.",
+        [f"Allow {admin} to log in at the console with a password", "No console login"],
+        1,
+    )
+    return selection == 1
+
+
+def console_hash(admin):
+    while True:
+        first = getpass.getpass(f"Console password for {admin} (min 8 characters, hidden): ")
+        if len(first) < 8:
+            print("Use at least 8 characters.")
+            continue
+        if getpass.getpass("Repeat it: ") == first:
+            break
+        print("They did not match. Try again.")
+    # The password goes to mkpasswd on stdin only, never as an argument.
+    result = sp.run(["mkpasswd", "-m", "yescrypt", "-s"], input=first + "\n", text=True,
+                    capture_output=True, check=True)
+    hashed = result.stdout.strip()
+    require(hashed.startswith("$y$"), "Could not hash the console password")
+    return hashed
+
+
+def write_secret(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w") as handle:
+        handle.write(content + "\n")
+
+
 def select():
     run("ip", "-br", "address")
     nics = ethernet()
@@ -163,6 +212,10 @@ def select():
         keys=keys(defaults.get("github") or "r0whammer"),
     )
     pick_addressing(data)
+    wifi, psk = pick_wifi()
+    if wifi:
+        data["wifi"] = wifi
+    data["console"] = pick_console(admin)
     validate(data)
     print("Summary")
     print(f"  Disk: {disk}")
@@ -171,8 +224,10 @@ def select():
     print(f"  Trusted LAN: {data['trusted4']}  IPv6: {data['trusted6'] or 'disabled'}")
     print(f"  Addressing: {data.get('static', 'DHCP')}")
     print(f"  Keys: {len(data['keys'])}")
+    print(f"  Wi-Fi fallback: {wifi['ssid'] if wifi else 'off'}")
+    print(f"  Console login: {'password' if data['console'] else 'off'}")
     require(choose("Proceed with this configuration?", ["Continue", "Cancel"], 1) == 1, "Cancelled")
-    return data, options[disk], nics
+    return data, options[disk], nics, psk
 
 
 def prepare(data, tree):
@@ -235,6 +290,12 @@ def erase(data, original, program, dry_run):
 
 def verify_target(data):
     admin = data["admin"]
+    extra = ""
+    if data.get("wifi"):
+        extra += (f"grep -Fxq 'PermanentMACAddress={data['wifi']['mac']}' systemd/network/11-wifi.link; "
+                  "test -s /var/lib/homelab/wifi.conf; ")
+    if data.get("console"):
+        extra += "test -s /var/lib/homelab/console-password; "
     network = "Address=" + data["static"]["address"] if data.get("static") else "DHCP=ipv4"
     # Use the installed profile inside the target so absolute store symlinks
     # resolve against the target store, even if the ISO does not have them.
@@ -252,13 +313,14 @@ def verify_target(data):
         grep -Fq '{data["disk"]}-part2 / ext4' fstab
         rules=$(sed -n 's/^ExecStart=\\(.*-nftables-rules\\)$/\\1/p' systemd/system/nftables.service)
         grep -Fq 'iifname "lan0" ip saddr {data["trusted4"]} tcp dport {{ 22, 443 }} accept' "$rules"
+        {extra}
         for item in owner signing api provider; do
             test -s "/var/lib/homelab/secrets/{admin}/$item"
         done
     """)
 
 
-def install(data, tree, provider, nics):
+def install(data, tree, provider, nics, psk, console):
     admin = data["admin"]
     for parent in ("/mnt/etc", "/mnt/var", "/mnt/var/lib"):
         Path(parent).mkdir(exist_ok=True)
@@ -266,6 +328,10 @@ def install(data, tree, provider, nics):
     shutil.copytree(tree / "local", "/mnt/etc/homelab")
     shutil.copytree(Path.cwd(), "/mnt/etc/nixos")
     configure(Path("/mnt/var/lib/homelab/secrets") / admin, provider)
+    if data.get("wifi"):
+        write_secret(Path("/mnt/var/lib/homelab/wifi.conf"), "psk_fallback=" + psk)
+    if console:
+        write_secret(Path("/mnt/var/lib/homelab/console-password"), console)
     ssh = Path("/mnt/etc/ssh")
     ssh.mkdir(exist_ok=True)
     host = str(ssh / "ssh_host_ed25519_key")
@@ -295,6 +361,12 @@ def install(data, tree, provider, nics):
     for name, details in nics.items():
         print(name, *details)
     print("Ethernet:", data["mac"], data.get("static", "DHCP on carrier"))
+    if data.get("wifi"):
+        print("Wi-Fi fallback:", data["wifi"]["ssid"], "on", data["wifi"]["mac"])
+    print("After boot the console shows the server's addresses above the login prompt.")
+    if console:
+        print(f"Console login: {admin} with the password you set, then run sudo netcheck for a network report.")
+    print("If it never shows an address, boot this USB and run: sudo bash /tmp/install.sh --diagnose")
     print("Power off, remove USB, relocate, plug Ethernet and power, then boot headless.")
     print("Locate the MAC in UniFi, reserve its address if DHCP, create DNS:", data["domain"])
     print(f"ssh {admin}@SERVER_IP   |   https://{data['domain']}")
@@ -316,12 +388,13 @@ def main():
     require(os.geteuid() == 0 and Path("/sys/firmware/efi/efivars").is_dir()
             and output("findmnt", "-n", "-o", "FSTYPE", "-M", "/iso") == "iso9660",
             "Use install.sh on the official UEFI ISO")
-    data, original, nics = select()
+    data, original, nics, psk = select()
     tree = Path.cwd().parent / "snapshot"
     program = prepare(data, tree)
     provider = None if args.dry_run else provider_input()
+    console = None if args.dry_run or not data["console"] else console_hash(data["admin"])
     if erase(data, original, program, args.dry_run):
-        install(data, tree, provider, nics)
+        install(data, tree, provider, nics, psk, console)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,9 @@
   locale = "en_US.UTF-8";
   trusted6 = null;
   static = null;
+  # Installer overrides: Wi-Fi fallback { ssid, mac } and console password login.
+  wifi = null;
+  console = false;
   localInference = false;
   inferenceServer = null;
 }

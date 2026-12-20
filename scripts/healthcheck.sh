@@ -8,7 +8,12 @@ systemctl is-active --quiet nftables
 sshd -T -f /etc/ssh/sshd_config | grep -ix 'passwordauthentication no'
 [[ $(df --output=pcent / | tail -1 | tr -dc 0-9) -lt 90 ]] || fail "Root filesystem >=90% full."
 ip -br address show lan0
-ip -4 -o addr show dev lan0 scope global | grep -q 'inet ' || fail "No wired IPv4 address yet. Check networkctl status lan0."
+if ! ip -4 -o addr show dev lan0 scope global | grep -q 'inet '; then
+  # Running on the Wi-Fi fallback is degraded, not a reason to roll back a deployment.
+  ip -4 -o addr show dev wifi0 scope global 2>/dev/null | grep -q 'inet ' ||
+    fail "No wired or Wi-Fi IPv4 address. Run sudo netcheck."
+  echo "WARNING: Ethernet has no address; the server is on the Wi-Fi fallback. Check the cable and run sudo netcheck." >&2
+fi
 for name in $(jq -r '.members|keys[]' "$machine"); do
   systemctl is-active --quiet "hermes-$name"
   systemctl is-active --quiet "webui-$name"

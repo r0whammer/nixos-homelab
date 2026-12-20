@@ -16,6 +16,8 @@ Paths below starting with `ID/` are relative to `/var/lib/homelab/secrets`. Dire
 | Admin SSH private keys | operator devices only | add and test replacement public key, remove old key, redeploy |
 | Host private key | `/etc/ssh/ssh_host_ed25519_key`, root | from trusted recovery console replace pair with ssh-keygen, verify new fingerprint independently |
 | CA and leaf keys | `/var/lib/caddy/.local/share/caddy`, caddy | stop Caddy, quarantine its state, restart, remove old trust and enroll the new public root |
+| Console password hash | `/var/lib/homelab/console-password`, root | `mkpasswd -m yescrypt \| sudo tee /var/lib/homelab/console-password >/dev/null`, then `sudo /run/current-system/bin/switch-to-configuration switch` |
+| Wi-Fi fallback PSK | `/var/lib/homelab/wifi.conf`, root | edit `psk_fallback=` with sudoedit, then `sudo systemctl restart wpa_supplicant-wifi0` |
 | Restic password | `/var/lib/homelab/restic/password`, root | restic key add, test the replacement and remove the old key. Keep a separate offline copy |
 
 The owner is reserved for recovery, not family login. To change its password use the verified administrator tunnel and a trusted private workstation, retrieve the existing credential only through a secure password manager or the root terminal, sign in as `owner@example.com`, and change the password in account settings. Replace the root file with the same new value using a hidden prompt. Replacing the file by itself does not change an existing database. On suspected compromise revoke other keys and sessions too.

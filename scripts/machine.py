@@ -28,8 +28,11 @@ def validate(data):
     require(data["domain"].endswith(".home.arpa") and len(data["domain"]) < 230 and
             all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", s)
                 for s in data["domain"].split(".")), "Use a DNS name under home.arpa")
-    require(re.fullmatch("[0-9a-f]{2}(:[0-9a-f]{2}){5}", data["mac"]) and
-            data["mac"] != "00:00:00:00:00:00" and not int(data["mac"][:2], 16) & 1, "Invalid permanent MAC")
+    require(valid_mac(data["mac"]), "Invalid permanent MAC")
+    if data.get("wifi") is not None:
+        validate_wifi(data["wifi"])
+        require(data["wifi"]["mac"] != data["mac"], "Wi-Fi and Ethernet MACs must differ")
+    require(isinstance(data.get("console", False), bool), "console must be true or false")
     require(re.fullmatch(r"/dev/disk/by-id/(ata-|nvme-|wwn-|scsi-)[A-Za-z0-9_+.:=-]+", data["disk"]),
             "Expected a persistent disk ID")
     require("/" in data["trusted4"], "Include the permanent LAN prefix length")
@@ -125,6 +128,61 @@ def lans6(addr_text):
             if item not in found:
                 found.append(item)
     return found
+
+
+def valid_mac(mac):
+    return bool(isinstance(mac, str) and re.fullmatch("[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac)
+                and mac != "00:00:00:00:00:00" and not int(mac[:2], 16) & 1)
+
+
+def validate_wifi(wifi):
+    require(isinstance(wifi, dict) and set(wifi) == {"ssid", "mac"}, "Wi-Fi needs ssid and mac only")
+    ssid = wifi["ssid"]
+    # The SSID is public and lands in wpa_supplicant.conf inside double quotes.
+    require(isinstance(ssid, str) and 1 <= len(ssid.encode()) <= 32 and ssid.isprintable()
+            and not set(ssid) & {'"', "\\"}, "Unsupported Wi-Fi network name")
+    require(valid_mac(wifi["mac"]), "Invalid Wi-Fi permanent MAC")
+
+
+def valid_psk(psk):
+    return bool(re.fullmatch(r"[\x20-\x7e]{8,63}|[0-9a-fA-F]{64}", psk or ""))
+
+
+def nm_fields(text):
+    # nmcli terse output escapes ':' and '\' inside values.
+    return [re.sub(r"\\(.)", r"\1", part) for part in re.split(r"(?<!\\):", text)]
+
+
+def wifi_connection():
+    """The ISO's active NetworkManager Wi-Fi: (ssid, permanent MAC, PSK), or a reason it cannot be reused."""
+    try:
+        active = output("nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active")
+    except (OSError, sp.CalledProcessError):
+        return None, "NetworkManager is not running"
+    for line in active.splitlines():
+        fields = nm_fields(line)
+        if len(fields) != 3 or fields[1] != "802-11-wireless":
+            continue
+        name, _, device = fields
+
+        def get(field, name=name):
+            value = output("nmcli", "-s", "-t", "-g", field, "connection", "show", "id", name)
+            return nm_fields(value)[0] if value else ""
+
+        ssid, security = get("802-11-wireless.ssid"), get("802-11-wireless-security.key-mgmt")
+        if security not in ("wpa-psk", "sae"):
+            return None, f"Wi-Fi {ssid or name} uses {security or 'no'} security; only WPA2/WPA3 personal is supported"
+        psk = get("802-11-wireless-security.psk")
+        if not valid_psk(psk):
+            return None, f"The ISO did not store a usable password for {ssid}"
+        mac = output("ethtool", "-P", device).split()[-1].lower()
+        wifi = {"ssid": ssid, "mac": mac}
+        try:
+            validate_wifi(wifi)
+        except ValueError as exc:
+            return None, str(exc)
+        return (wifi, psk), None
+    return None, "The ISO is not connected to Wi-Fi"
 
 
 def fingerprint(key):
