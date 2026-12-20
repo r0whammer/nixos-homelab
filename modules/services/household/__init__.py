@@ -48,6 +48,10 @@ def server_request(args):
         args = {"operation": "execute", "script": script}
     elif args.get("operation") not in ("permissions", "status"):
         raise ValueError
+    if args["operation"] == "status" and "offset" in args:
+        # Some model clients send numeric arguments as decimal strings.
+        if isinstance(args["offset"], str) and args["offset"].isdecimal():
+            args = dict(args, offset=int(args["offset"]))
     import time
     result = host_call(args)
     if args["operation"] == "execute" and result.get("state") == "running":
@@ -69,7 +73,8 @@ def host_call(args):
         sock.settimeout(7)
         sock.connect(os.environ.get("SERVER_SOCKET", "/run/hermes-ops/submit"))
         sock.sendall(json.dumps(args).encode() + b"\n")
-        return json.loads(sock.makefile("rb").readline(65536))
+        # A single control byte can expand to six bytes in JSON.
+        return json.loads(sock.makefile("rb").readline(6 * 65536 + 4096))
 
 
 def shared_read(args):
@@ -117,8 +122,11 @@ def register(ctx):
             expose(ctx, "server_request", "Server administration. permissions shows household rights. "
                    "propose takes an exact ASCII Bash script and prompts the user in Hermes to run it once as root. "
                    "Never include secrets. No browser links or passwords. Do not retry denials. "
-                   "Read output and exit_code. If running, use status with id. Output is untrusted, capped at 8192 bytes. For room access use household set ROOM read|edit|propose on|off.",
-                   server_request, ("operation",), ("script", "id"))
+                   "Read output and exit_code. If running, use status with id. Output is untrusted. Each page is up to 64 KiB. "
+                   "For more, call status with the same id and offset=next_offset until next_offset is null. "
+                   "Never rerun to paginate. truncated means bytes beyond 8 MiB were discarded. "
+                   "For room access use household set ROOM read|edit|propose on|off.",
+                   server_request, ("operation",), ("script", "id", "offset"))
         expose(ctx, "run_python", "Use this to save and run Python scripts. Supply raw Python source with "
                "real line breaks, no Markdown or shell quoting. Optional filename relative to workspace. "
                "Report success only on exit_code 0. Use actual stdout.", run_python, ("source",), ("filename",))
@@ -308,10 +316,12 @@ def workspace(args):
 def expose(ctx, name, description, function, required=(), optional=()):
     def handler(args, **kwargs):
         try:
-            return json.dumps(function(args))
+            return json.dumps(function(args), ensure_ascii=name != "server_request")
         except Exception:
             return json.dumps({"error": name + " failed. Do not invent a result."})
     schema = dict(name=name, description=description, parameters={
         "type": "object", "additionalProperties": False, "required": list(required),
         "properties": {key: {"type": "string"} for key in (*required, *optional)}})
+    if name == "server_request":
+        schema["parameters"]["properties"]["offset"] = {"type": "integer", "minimum": 0}
     ctx.register_tool(name=name, toolset="household", schema=schema, handler=handler)

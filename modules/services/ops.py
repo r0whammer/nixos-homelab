@@ -1,9 +1,11 @@
 """Trusted operator gateways submit commands after a native one-time decision."""
+import codecs
 import json
 import os
 import re
 import secrets
 import socket
+import tempfile
 import threading
 import time
 import socketserver
@@ -13,12 +15,13 @@ import subprocess
 USERS = json.loads(os.getenv("OPS_USERS", "{}"))
 
 
-OUTPUT_LIMIT = 8192
+PAGE_SIZE = 64 * 1024
+RETAIN_LIMIT = 8 * 1024 * 1024
 jobs = {}
 lock = threading.Lock()
 
 
-def capture(command, script):
+def capture(command, script, *, directory="/var/tmp"):
     # A memory-backed stdin avoids a pipe deadlock if Bash writes before reading
     # the entire script. Drain even after reaching the limit so the job can exit.
     with os.fdopen(os.memfd_create("server-script"), "w+b") as source:
@@ -26,13 +29,41 @@ def capture(command, script):
         source.seek(0)
         with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT) as proc:
-            output = proc.stdout.read(OUTPUT_LIMIT)
-            truncated = False
-            while proc.stdout.read(65536):
-                truncated = True
-            code = proc.wait()
-    return dict(state=f"exit {code}", exit_code=code, output=output.decode(errors="replace"),
-                truncated=truncated)
+            # Keep raw bytes in an anonymous private file, not in the service heap.
+            spool = tempfile.TemporaryFile(dir=directory)
+            try:
+                size = 0
+                while block := proc.stdout.read(PAGE_SIZE):
+                    if size < RETAIN_LIMIT:
+                        spool.write(block[:RETAIN_LIMIT-size])
+                    size += len(block)
+                code = proc.wait()
+                spool.flush()
+                return dict(state=f"exit {code}", exit_code=code, spool=spool, total_bytes=size)
+            except BaseException:
+                spool.close()
+                raise
+
+
+def page(result, offset=0):
+    if type(offset) is not int or offset < 0:
+        raise ValueError
+    if "spool" not in result:
+        if offset:
+            raise ValueError
+        return dict(result)
+    total = result["total_bytes"]
+    retained = min(total, RETAIN_LIMIT)
+    if offset and offset >= retained:
+        raise ValueError
+    raw = os.pread(result["spool"].fileno(), PAGE_SIZE, offset)
+    # Leave a partial UTF-8 character for the next page, including its first byte.
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    output = decoder.decode(raw, final=offset+len(raw) == retained)
+    end = offset + len(raw) - len(decoder.getstate()[0])
+    return dict(state=result["state"], exit_code=result["exit_code"], offset=offset,
+                next_offset=end if end < retained else None, total_bytes=total,
+                retained_bytes=retained, truncated=total > retained, output=output)
 
 
 def execute(key, script):
@@ -53,6 +84,8 @@ def expire():
     now = time.monotonic()
     for key, job in list(jobs.items()):
         if job["expires"] <= now:
+            if "spool" in job["result"]:
+                job["result"]["spool"].close()
             del jobs[key]
 
 
@@ -75,7 +108,7 @@ def request(actor, data):
             job = jobs[data["id"]]
             if actor != job["actor"]:
                 raise ValueError
-            return dict(job["result"], id=data["id"])
+            return dict(id=data["id"], **page(job["result"], data.get("offset", 0)))
         if op != "execute" or sum(job["actor"] == actor for job in jobs.values()) >= 20:
             raise ValueError
         script = data["script"]

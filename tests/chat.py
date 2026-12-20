@@ -68,7 +68,14 @@ class Model(BaseHTTPRequestHandler):
             finish = "tool_calls"
             fn = dict(name="server_request", arguments=json.dumps(dict(operation="propose", script="id -u")))
             answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="root", function=fn, index=0)])
-        if any(m.get("role") == "tool" and "fixture-host-result" in str(m.get("content"))
+        if any(m.get("role") == "tool" and "fixture-host-result".ljust(65536, "x") in str(m.get("content"))
+               for m in body.get("messages", [])):
+            if not getattr(self.server, "page_requested", False):
+                self.server.page_requested = True
+                finish = "tool_calls"
+                fn = dict(name="server_request", arguments=json.dumps(dict(operation="status", id="test", offset=65536)))
+                answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="page", function=fn, index=0)])
+        if any(m.get("role") == "tool" and "second-page-result" in str(m.get("content"))
                for m in body.get("messages", [])):
             self.server.output_seen = True
         response = dict(id="chatcmpl-local", model="fixture", created=1)
@@ -115,7 +122,11 @@ with fixture_home() as directory, ExitStack() as stack:
         def handle(self):
             req = json.loads(self.rfile.readline())
             if req == {"operation": "status", "id": "test"}:
-                self.wfile.write(b'{"state":"exit 0","exit_code":0,"output":"fixture-host-result"}\n')
+                result = dict(id="test", state="exit 0", exit_code=0, next_offset=65536,
+                              output="fixture-host-result".ljust(65536, "x"))
+                self.wfile.write(json.dumps(result).encode()+b"\n")
+            elif req == {"operation": "status", "id": "test", "offset": 65536}:
+                self.wfile.write(b'{"state":"exit 0","next_offset":null,"output":"second-page-result"}\n')
             else:
                 executed.append(req)
                 self.wfile.write(b'{"state":"running","id":"test"}\n')
