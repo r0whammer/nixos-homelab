@@ -11,7 +11,7 @@ The console login screen shows the current `lan0` and `wifi0` addresses and refr
 | Inbound TCP | 22 | Admin SSH on lan0, and wifi0 when configured, from entered LAN CIDRs |
 | Inbound TCP | 443 | Caddy HTTPS, same restriction |
 | Loopback TCP | 18001–18099 | Hermes API with per-instance bearer key |
-| Loopback TCP | 19001–19099 | Authenticated Open WebUI |
+| Loopback TCP | 19001–19099 | Authenticated Hermes Webapp |
 | Loopback TCP | 11434 | Optional CPU Ollama, disabled by default |
 | Outbound | DNS, DHCP, time, HTTPS | Host operation, updates and provider traffic |
 
@@ -25,13 +25,7 @@ The NixOS firewall also handles established connections and necessary control tr
 
 ## Before DNS
 
-From a trusted laptop, verify the host key against the installer. This SSH tunnel is for the primary WebUI during setup. Use the browser's localhost origin only. The Secure cookie setting may require a browser supporting secure localhost or the HTTPS method below. No credentials travel over plaintext LAN HTTP.
-
-```bash
-ssh -N -L 127.0.0.1:8080:127.0.0.1:19001 trent@SERVER_IP
-```
-
-Open `http://localhost:8080`. Alternatively temporarily map `SERVER_IP hermes.home.arpa` in the client's hosts file and use normal HTTPS after installing the CA. Never bypass certificate warnings.
+Temporarily map `SERVER_IP hermes.home.arpa` in the client hosts file. Use HTTPS after trusting the CA. Remove the entry when DNS works.
 
 ## Trust only the public root
 

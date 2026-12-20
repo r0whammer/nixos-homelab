@@ -53,8 +53,15 @@
             logFormat = null;
             extraConfig = ''
               tls internal
-              @signup path_regexp signup (?i)/signup
-              respond @signup 403
+              @blocked {
+                not path / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/health /api/auth/me /api/auth/providers /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/analytics/usage /api/sessions /api/sessions/*
+              }
+              respond @blocked 403
+              @readOnly {
+                path /api/profiles /api/profiles/active /api/memory /api/model/* /api/sessions/import
+                not method GET HEAD
+              }
+              respond @readOnly 403
               @foreign {
                 header Origin *
                 not header Origin https://${i.domain}

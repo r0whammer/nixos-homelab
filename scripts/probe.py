@@ -15,7 +15,12 @@ def status(port, path, key=None, domain=None, context=None):
         conn = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         conn.request("GET", path, headers={"Authorization": "Bearer " + key} if key else {})
-        return conn.getresponse().status
+        response = conn.getresponse()
+        if path == "/api/status" and response.status == 200:
+            info = json.load(response)
+            if info.get("auth_required") is not True or info.get("auth_providers") != ["basic"] or "profiles" in info:
+                raise RuntimeError("Native Hermes login gate unavailable")
+        return response.status
     finally:
         conn.close()
 
@@ -33,9 +38,9 @@ def check(data):
         keys.add(key)
         if (status(18000 + slot, "/v1/models") not in (401, 403)
                 or status(18000 + slot, "/v1/models", key) != 200
-                or status(443, "/health", domain=domain, context=context) != 200
-                or status(443, "/api/v1/auths/signup", domain=domain, context=context) != 403):
-            raise RuntimeError(f"{name}: check API auth, signup gate and HTTPS")
+                or status(443, "/api/status", domain=domain, context=context) != 200
+                or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
+            raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
         provider = json.loads((cred / "provider").read_text())
         if provider.get("auth") == "chatgpt":
             if not Path(f"/var/lib/hermes-{name}/.hermes/auth.json").exists():

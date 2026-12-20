@@ -11,8 +11,8 @@ ssh-keygen -lf ~/.ssh/id_ed25519.pub
 ssh trent@hermes.home.arpa
 sudo bash /etc/nixos/scripts/healthcheck.sh
 sudo systemctl --failed
-sudo journalctl -b -u sshd -u caddy -u hermes-trent -u webui-trent
-sudo systemctl restart hermes-trent webui-trent
+sudo journalctl -b -u sshd -u caddy -u hermes-trent
+sudo systemctl restart hermes-trent
 sudo smartctl --scan-open
 df -h / /boot
 ```
@@ -52,9 +52,8 @@ nix develop -c bash scripts/check.sh
 nix flake check --no-update-lock-file
 nix build --no-link .#provision .#system
 agent=$(nix build --no-link --print-out-paths .#agent)/bin/hermes
-webui=$(nix build --no-link --print-out-paths .#webui)/bin/open-webui
-python3 -B tests/runtime.py "$agent" "$webui"
-python3 -B tests/chat.py "$agent" "$webui"
+python3 -B tests/runtime.py "$agent"
+python3 -B tests/chat.py "$agent"
 nix build -L --no-link .#vm
 ```
 

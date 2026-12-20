@@ -13,7 +13,6 @@ let
     api = toString (18000 + slot);
     web = toString (19000 + slot);
     agentUid = 21000 + slot;
-    webUid = 22000 + slot;
   }) s.members;
   service = unit: credentials: {
     wantedBy = [ "multi-user.target" ];
@@ -80,40 +79,33 @@ let
     i:
     let
       a = "hermes-${i.name}";
-      w = "webui-${i.name}";
       secrets = "/var/lib/homelab/secrets/${i.name}";
       key = "api:${secrets}/api";
       launcher = "${pkgs.python3}/bin/python3 ${./launch.py}";
     in
     lib.mkMerge [
       (identity a i.agentUid)
-      (identity w i.webUid)
       {
         systemd.services.${a} =
           lib.recursiveUpdate
             (service a [
               key
+              "owner:${secrets}/owner"
+              "signing:${secrets}/signing"
               "provider:${secrets}/provider"
             ])
             {
               environment = {
                 HERMES_HOME = "/var/lib/${a}/.hermes";
                 HERMES_MANAGED = "nixos";
+                MEMBER = i.name;
+                WEB_DOMAIN = i.domain;
+                WEB_PORT = i.web;
+                HERMES_POLICY = "${./policy.py}";
                 API_SERVER_HOST = "127.0.0.1";
                 API_SERVER_PORT = i.api;
               };
               serviceConfig.ExecStart = "${launcher} agent ${agent}/bin/hermes gateway run";
-            };
-        systemd.services.${w} =
-          lib.recursiveUpdate
-            (service w [
-              key
-              "signing:${secrets}/signing"
-              "owner:${secrets}/owner"
-            ])
-            {
-              environment = import ./open-webui.nix i;
-              serviceConfig.ExecStart = "${launcher} web ${lib.getExe pkgs.open-webui} serve --host 127.0.0.1 --port ${i.web}";
             };
       }
     ];

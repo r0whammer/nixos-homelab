@@ -9,38 +9,48 @@ key = (credentials / "api").read_text().strip()
 if len(key) < 32:
     raise SystemExit(1)
 home = Path.home()
-if sys.argv[1] == "agent":
-    config = Path(os.environ["HERMES_HOME"])
-    config.mkdir(exist_ok=True)
-    for directory in ("cron", "sessions", "logs", "memories", "plugins", "skills"):
-        (config / directory).mkdir(exist_ok=True)
-    workspace = home / "workspace"
-    workspace.mkdir(exist_ok=True)
-    os.chdir(workspace)
-    provider = json.loads((credentials / "provider").read_text())
-    model = provider["model"]
-    if provider.get("variable"):
-        os.environ[provider["variable"]] = provider["key"]
-    os.environ["API_SERVER_KEY"] = key
-    policy = {
-        "model": model,
-        "platform_toolsets": {"api_server": ["memory"]},
-        "agent": {"disabled_toolsets": [
-            "terminal", "file", "browser", "web", "code_execution", "delegation",
-            "cronjob", "skills", "connections", "mcp", "session_search",
-        ]},
-    }
-    # JSON is valid YAML. Replace atomically, never include the credential.
-    path = config / "config.new"
-    path.unlink(missing_ok=True)
-    with path.open("x") as f:
-        json.dump(policy, f)
-    path.replace(config / "config.yaml")
+config = Path(os.environ["HERMES_HOME"])
+config.mkdir(exist_ok=True)
+for directory in ("cron", "sessions", "logs", "memories", "plugins", "skills"):
+    (config / directory).mkdir(exist_ok=True)
+workspace = home / "workspace"
+workspace.mkdir(exist_ok=True)
+os.chdir(workspace)
+provider = json.loads((credentials / "provider").read_text())
+model = provider["model"]
+if provider.get("variable"):
+    os.environ[provider["variable"]] = provider["key"]
+os.environ["API_SERVER_KEY"] = key
+policy = {
+    "model": model,
+    "webapp": dict(enabled=True, host="127.0.0.1", port=int(os.environ["WEB_PORT"]),
+                   public_url="https://" + os.environ["WEB_DOMAIN"]),
+    "platform_toolsets": {platform: ["memory"] for platform in ("cli", "api_server")},
+    "agent": {"disabled_toolsets": [
+        "terminal", "file", "browser", "web", "code_execution", "delegation",
+        "cronjob", "skills", "connections", "mcp", "session_search",
+    ]},
+}
+# JSON is valid YAML. Replace atomically, never include the credential.
+path = config / "config.new"
+path.unlink(missing_ok=True)
+with path.open("x") as f:
+    json.dump(policy, f)
+path.replace(config / "config.yaml")
+# An uninitialized or legacy owner value must never become a usable login.
+import secrets
+encoded = (credentials / "owner").read_text().strip()
+os.environ.update(HERMES_DASHBOARD_BASIC_AUTH_USERNAME=os.environ["MEMBER"],
+                  HERMES_DASHBOARD_BASIC_AUTH_SECRET=(credentials / "signing").read_text().strip())
+if encoded.startswith("scrypt$"):
+    os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH"] = encoded
 else:
-    (home / "data").mkdir(exist_ok=True)
-    os.environ.update(
-        OPENAI_API_KEYS=key,
-        WEBUI_SECRET_KEY=(credentials / "signing").read_text().strip(),
-        WEBUI_ADMIN_PASSWORD=(credentials / "owner").read_text().strip(),
-    )
-os.execv(sys.argv[2], sys.argv[2:])
+    os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"] = secrets.token_hex(32)
+# Preserve the packaged environment, substituting only the Python entry point.
+wrapper = Path(sys.argv[2]).resolve()
+prefix, marker, command = wrapper.read_text().rpartition('\nexec "')
+if not marker or '/bin/hermes"' not in command or 'HERMES_PYTHON=' not in prefix:
+    raise SystemExit("Unexpected pinned Hermes wrapper")
+os.execv(prefix.splitlines()[0][2:].strip().split()[0],
+         ["bash", "-ec", prefix + '\nexec "$HERMES_PYTHON" -I "$HERMES_POLICY" "$@"',
+          str(wrapper), *sys.argv[3:]])

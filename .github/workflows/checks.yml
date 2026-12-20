@@ -15,8 +15,8 @@ jobs:
       - run: nix develop -c bash scripts/check.sh
       - run: nix flake check --no-update-lock-file
       - run: nix build --no-link .#provision .#system
-      - run: python3 -B tests/runtime.py "$(nix build --no-link --print-out-paths .#agent)/bin/hermes" "$(nix build --no-link --print-out-paths .#webui)/bin/open-webui"
-      - run: python3 -B tests/chat.py "$(nix build --no-link --print-out-paths .#agent)/bin/hermes" "$(nix build --no-link --print-out-paths .#webui)/bin/open-webui"
+      - run: python3 -B tests/runtime.py "$(nix build --no-link --print-out-paths .#agent)/bin/hermes"
+      - run: python3 -B tests/chat.py "$(nix build --no-link --print-out-paths .#agent)/bin/hermes"
       - name: VM integration on KVM-enabled builders
         run: |
           if nix config show system-features | grep -qw kvm; then

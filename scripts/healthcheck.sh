@@ -16,7 +16,6 @@ if ! ip -4 -o addr show dev lan0 scope global | grep -q 'inet '; then
 fi
 for name in $(jq -r '.members|keys[]' "$machine"); do
   systemctl is-active --quiet "hermes-$name"
-  systemctl is-active --quiet "webui-$name"
 done
-python3 scripts/probe.py
+python3 "$(dirname "$0")/probe.py"
 echo "Local checks passed. Verify access from another LAN device."

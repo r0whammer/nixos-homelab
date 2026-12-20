@@ -9,7 +9,8 @@ import tempfile
 import threading
 from urllib import request
 
-from runtime import account, configure, free_port, start, web_environment
+from runtime import configure, free_port, start, login, password_hash, web_request
+import subprocess
 
 
 class Model(BaseHTTPRequestHandler):
@@ -51,7 +52,10 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                                            key_env=variable, base_url=f"http://127.0.0.1:{server.server_port}/v1"),
                                 variable=variable, key=server.token))
     port = free_port()
-    start(stack, base, "agent", sys.argv[1], port, {})
+    web = free_port()
+    password = secrets.token_hex(16)
+    (credentials / "owner").write_text(password_hash(password))
+    start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
     req = request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(),
@@ -60,24 +64,12 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         assert reply.headers.get_content_type() == "text/event-stream"
         data = reply.read()
     assert b"local-fixture-answer" in data and b"[DONE]" in data
-    if len(sys.argv) > 2:
-        web = free_port()
-        start(stack, base, "web", sys.argv[2], web, web_environment(port))
-        password = secrets.token_hex(16)
-        owner = (credentials / "owner").read_text().strip()
-        email = account("tester", web, owner, password)
-        url = f"http://127.0.0.1:{web}/api/"
-        login = request.Request(url + "v1/auths/signin", json.dumps(dict(email=email, password=password)).encode(),
-                                {"Content-Type": "application/json"})
-        token = json.load(request.urlopen(login, timeout=15))["token"]
-        body["messages"][0]["content"] = "Second request through Open WebUI"
-        req = request.Request(url + "chat/completions", json.dumps(body).encode(),
-                              {"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-        with request.urlopen(req, timeout=90) as reply:
-            assert reply.headers.get_content_type() == "text/event-stream"
-            data = reply.read()
-        assert b"local-fixture-answer" in data and server.token.encode() not in data and key.encode() not in data
-        print("Authenticated WebUI to Hermes streaming passed")
+    cookies = login(web, base.name, password)
+    ticket = web_request(web, base.name, "/api/webapp/socket-ticket?socket=gateway", cookies, {})[1]["ticket"]
+    python = next(line.split("'")[1] for line in Path(sys.argv[1]).read_text().splitlines()
+                  if line.startswith("export HERMES_PYTHON="))
+    subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
+                   input=json.dumps([web, base.name+".home.arpa", cookies, ticket]), text=True, check=True, timeout=100)
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
     assert tools == {"memory"}, tools

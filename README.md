@@ -1,14 +1,12 @@
 # <img src="assets/icon.svg" width="42" height="42" alt=""> Hermes home server
 
-Run a private, persistent AI assistant for each family member on one headless x86_64 NixOS 26.11 machine. Phones and computers use HTTPS on the trusted LAN. Each person has a separate Open WebUI database, Hermes process, workspace, memory, API key and service identities. Hosted models receive conversation content.
+Run a private, persistent AI assistant for each family member on one headless x86_64 NixOS 26.11 machine. Phones and computers use HTTPS on the trusted LAN. Each person has a separate Hermes Webapp, session database, workspace, memory, API key and service identities. Hosted models receive conversation content.
 
 ```mermaid
 flowchart LR
   LAN[Trusted LAN] -->|443| C[Caddy internal TLS]
-  C -->|hermes.home.arpa| A[WebUI A]
-  C -->|sam.hermes.home.arpa| B[WebUI B]
-  A -->|Bearer A| HA[Hermes A]
-  B -->|Bearer B| HB[Hermes B]
+  C -->|hermes.home.arpa| HA[Hermes A]
+  C -->|sam.hermes.home.arpa| HB[Hermes B]
   HA & HB -->|HTTPS| P[Model provider]
   LAN -->|22 key only| SSH[Admin]
 ```
@@ -28,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/r0whammer/nixos-homelab/main/script
 ## First boot and login
 
 1. Find the wired MAC in UniFi, reserve the lease and create the local record `hermes.home.arpa`. Use the IP while DNS propagates. Verify the saved host fingerprint before accepting.
-2. From a trusted laptop, replace `SERVER_IP` and run the commands below. The password command creates the ordinary browser account `trent@example.com`. The reserved WebUI owner is seeded automatically.
+2. From a trusted laptop, replace `SERVER_IP` and run the commands below. The password command enables native Hermes login as `trent`.
 
 ```bash
 ssh trent@SERVER_IP
@@ -38,14 +36,14 @@ sudo bash /etc/nixos/scripts/password.sh trent
 sudo bash /etc/nixos/scripts/configure-secrets.sh trent   # pick ChatGPT subscription to sign in without API billing
 ```
 
-3. [Copy and trust only the public CA certificate](docs/networking.md). Sign in at **https://hermes.home.arpa**. Before DNS is ready, use the [SSH tunnel](docs/networking.md#before-dns) on the administrator's computer.
-4. Run `sudo bash /etc/nixos/scripts/add-user.sh sam`, confirm the deployment from a second SSH session, and add DNS for `sam.hermes.home.arpa`. Give Sam that URL and the login `sam@example.com` privately. [Family access](docs/family-access.md) covers additional devices, resets and removal.
+3. [Copy and trust only the public CA certificate](docs/networking.md). Sign in at **https://hermes.home.arpa**. Before DNS is ready, use the [temporary hosts entry](docs/networking.md#before-dns) on the administrator's computer.
+4. Run `sudo bash /etc/nixos/scripts/add-user.sh sam`, confirm the deployment from a second SSH session, and add DNS for `sam.hermes.home.arpa`. Give Sam that URL and the login `sam` privately. [Family access](docs/family-access.md) covers additional devices, resets and removal.
 
 ## Operations
 
 ```bash
-sudo journalctl -u hermes-trent -u webui-trent -u caddy -b
-sudo systemctl restart hermes-trent webui-trent
+sudo journalctl -u hermes-trent -u caddy -b
+sudo systemctl restart hermes-trent
 sudo bash /etc/nixos/scripts/backup.sh            # after restic setup
 sudo bash /etc/nixos/scripts/deploy.sh            # reviewed fast-forward from main
 sudo bash /etc/nixos/scripts/healthcheck.sh

@@ -12,7 +12,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from account import account
+from account import password_hash
 from credentials import configure
 from probe import status
 
@@ -21,11 +21,6 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
-
-
-def web_environment(port):
-    return json.loads(sp.check_output(["nix", "eval", "--impure", "--json", "--expr",
-        f'import {ROOT}/modules/services/open-webui.nix {{name="test"; domain="test.home.arpa"; api="{port}";}}']))
 
 
 def stop(process):
@@ -42,13 +37,12 @@ def start(stack, base, mode, binary, port, env):
     home.mkdir(exist_ok=True)
     env.update(HOME=str(home), CREDENTIALS_DIRECTORY=str(base / "credentials"),
                PATH=os.environ["PATH"], LANG="C.UTF-8")
-    if mode == "agent":
-        env.update(API_SERVER_HOST="127.0.0.1", API_SERVER_PORT=str(port),
-                   HERMES_HOME=str(home / ".hermes"), HERMES_MANAGED="nixos")
-        args = ["gateway", "run"]
-    else:
-        env.update(DATA_DIR=str(home / "data"), STATIC_DIR=str(home / "static"), HF_HOME=str(home / "hf"))
-        args = ["serve", "--host", "127.0.0.1", "--port", str(port)]
+    env.update(API_SERVER_HOST="127.0.0.1", API_SERVER_PORT=str(port),
+               HERMES_HOME=str(home / ".hermes"), HERMES_MANAGED="nixos",
+               HERMES_POLICY=str(ROOT / "modules/services/policy.py"),
+               MEMBER=base.name, WEB_DOMAIN=base.name+".home.arpa")
+    env.setdefault("WEB_PORT", str(free_port()))
+    args = ["gateway", "run"]
     process = sp.Popen([sys.executable, ROOT / "modules/services/launch.py", mode, binary, *args],
                        env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
     stack.callback(stop, process)
@@ -56,7 +50,7 @@ def start(stack, base, mode, binary, port, env):
         if process.poll() is not None:
             raise RuntimeError(f"{mode} exited with {process.returncode}")
         try:
-            if status(port, "/v1/models" if mode == "agent" else "/health") in (200, 401, 403):
+            if status(port, "/v1/models") in (200, 401, 403):
                 return process
         except OSError:
             pass
@@ -72,36 +66,53 @@ def main():
             cred = base / "credentials"
             configure(cred, {"model": {"provider": "openrouter", "default": "unconfigured"}})
             port = free_port()
-            p = start(stack, base, "agent", sys.argv[1], port, {})
+            password = secrets.token_hex(20)
+            (cred / "owner").write_text(password_hash(password))
+            web = free_port()
+            p = start(stack, base, "agent", sys.argv[1], port, {"WEB_PORT":str(web)})
+            cookies = login(web, member, password)
+            instances.append((web, member, cookies))
             key = (cred / "api").read_text().strip()
             assert status(port, "/v1/models") in (401, 403)
             assert status(port, "/v1/models", key) == 200
-            instances.append((base, port, key, p))
-        for i, (base, port, key, p) in enumerate(instances):
-            assert status(port, "/v1/models", instances[1-i][2]) in (401, 403)
-            assert status(port, "/p/bob/v1/models", instances[1-i][2]) != 200
-        print("Two deferred Hermes APIs accepted only their own key", flush=True)
-        if len(sys.argv) == 2:
-            return
-        from urllib import request
-        tokens = []
-        for base, port, key, _ in instances:
-            web = free_port()
-            start(stack, base, "web", sys.argv[2], web, web_environment(port))
-            owner = (base / "credentials/owner").read_text().strip()
-            account(base.name, web, owner, secrets.token_hex(16))
-            password = secrets.token_hex(16)
-            email = account(base.name, web, owner, password)
-            url = f"http://127.0.0.1:{web}/api/"
-            login = request.Request(url + "v1/auths/signin", json.dumps(dict(email=email, password=password)).encode(),
-                                    {"Content-Type": "application/json"})
-            token = json.load(request.urlopen(login, timeout=15))["token"]
-            tokens.append((web, token))
-            models = request.Request(url + "models", headers={"Authorization": "Bearer " + token})
-            assert json.load(request.urlopen(models, timeout=20))["data"]
-        for i, (web, _) in enumerate(tokens):
-            assert status(web, "/api/models", tokens[1-i][1]) in (401, 403)
-        print("WebUI onboarding, password resets, model visibility and foreign token rejection passed")
+            instances[-1] += (port, key,)
+        for i, (web, member, cookies, port, key) in enumerate(instances):
+            foreign = instances[1-i]
+            assert status(port, "/v1/models", foreign[4]) in (401, 403)
+            assert "profiles" not in web_request(web, member, "/api/status", foreign[2])[1]
+        print("Native login, isolated cookies and API keys passed")
+
+
+def web_request(port, member, path, cookies="", payload=None):
+    from http.client import HTTPConnection
+    domain = member + ".home.arpa"
+    conn = HTTPConnection("127.0.0.1", port, timeout=10)
+    headers = {"Host": domain, "Origin": "https://"+domain, "X-Forwarded-Proto":"https",
+               "Content-Type":"application/json", "Cookie":cookies}
+    conn.request("POST" if payload is not None else "GET", path,
+                 json.dumps(payload) if payload else None, headers)
+    response = conn.getresponse()
+    body = response.read()
+    conn.close()
+    if response.status == 503: raise ConnectionError()
+    assert response.status == 200, (path, response.status, body[:120] if response.status != 200 else "")
+    return "; ".join(v.split(";")[0] for k,v in response.getheaders() if k.lower()=="set-cookie"), json.loads(body)
+
+
+def login(port, member, password):
+    for _ in range(60):
+        try:
+            info = web_request(port, member, "/api/status")[1]
+            break
+        except OSError:
+            time.sleep(1)
+    else:
+        raise RuntimeError("Webapp not listening")
+    assert info["auth_required"] and info["auth_providers"] == ["basic"], info.get("auth_providers")
+    cookies, _ = web_request(port, member, "/auth/password-login", payload=dict(
+        username=member, password=password, provider="basic"))
+    assert "profiles" in web_request(port, member, "/api/status", cookies)[1]
+    return cookies
 
 
 if __name__ == "__main__":

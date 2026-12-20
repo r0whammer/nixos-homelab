@@ -7,8 +7,6 @@
 let
   s = inheritSettings;
   rules = i: ''
-    meta skuid ${toString i.webUid} ip daddr 127.0.0.1 tcp dport ${i.api} accept
-    meta skuid ${toString i.webUid} reject
     meta skuid ${toString i.agentUid} jump provider
   '';
 in

@@ -73,7 +73,6 @@
           inherit pkgs agent;
           inherit (import ./hosts/hermes/machine.nix) settings;
         };
-        webui = host.pkgs.open-webui;
         system = host.config.system.build.toplevel;
         provision = host.config.system.build.destroyFormatMount;
       };

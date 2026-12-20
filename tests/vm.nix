@@ -16,7 +16,6 @@ pkgs.testers.runNixOSTest {
       ../modules/core/networking.nix
       ../modules/services
     ];
-    nixpkgs.config.allowUnfreePredicate = pkg: pkgs.lib.getName pkg == "open-webui";
     users.users.root.hashedPasswordFile = lib.mkForce null;
     system.stateVersion = "26.11";
     virtualisation = {
@@ -63,14 +62,14 @@ pkgs.testers.runNixOSTest {
     server.wait_until_succeeds(ssh + "trent@192.0.2.1 sudo -n true", timeout=timedelta(minutes=2))
     server.fail(ssh + "root@192.0.2.1 true")
     server.fail("ip netns exec client curl -fsS --max-time 3 http://192.0.2.1:19001/health")
-    server.wait_until_succeeds("ip netns exec client curl --resolve hermes.home.arpa:443:192.0.2.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/health", timeout=timedelta(minutes=15))
+    server.wait_until_succeeds("ip netns exec client curl --resolve hermes.home.arpa:443:192.0.2.1 --cacert /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -fsS https://hermes.home.arpa/api/status", timeout=timedelta(minutes=15))
     server.succeed("ip addr add 198.51.100.1/24 dev lan0; ip netns exec client ip addr add 198.51.100.2/24 dev peer")
     server.fail(ssh + "trent@198.51.100.1 true")
     server.wait_for_open_port(18001, addr="127.0.0.1")
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("python3 ${../scripts/probe.py}")
     server.fail("runuser -u hermes-sam -- cat /var/lib/hermes-trent/.hermes/config.yaml")
-    server.fail("runuser -u webui-sam -- curl --max-time 3 http://127.0.0.1:18001/v1/models")
+    server.fail("runuser -u hermes-sam -- curl --max-time 3 http://127.0.0.1:18001/v1/models")
     server.succeed("runuser -u hermes-sam -- touch /var/lib/hermes-sam/workspace/saved")
     server.succeed("systemctl kill --signal=KILL hermes-sam")
     server.wait_until_succeeds("test $(systemctl show -p NRestarts --value hermes-sam) -gt 0")

@@ -303,7 +303,7 @@ def verify_target(data):
     run("nixos-enter", "--root", "/mnt", "-c", f"""
         set -eu
         cd /nix/var/nix/profiles/system/etc
-        for unit in sshd nftables systemd-networkd caddy hermes-{admin} webui-{admin}; do
+        for unit in sshd nftables systemd-networkd caddy hermes-{admin}; do
             test -e "systemd/system/multi-user.target.wants/$unit.service"
         done
         grep -Fxq 'PermanentMACAddress={data["mac"]}' systemd/network/10-home.link

@@ -9,8 +9,8 @@ scope=${1:-all}
 paths=()
 units=()
 collect() {
-  paths+=("/var/lib/hermes-$1" "/var/lib/webui-$1" "/var/lib/homelab/secrets/$1")
-  units+=("hermes-$1.service" "webui-$1.service")
+  paths+=("/var/lib/hermes-$1" "/var/lib/homelab/secrets/$1")
+  units+=("hermes-$1.service")
 }
 if [[ $scope == all ]]; then
   for member in $(jq -r '.members|keys[]' "$machine"); do collect "$member"; done

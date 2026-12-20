@@ -30,6 +30,5 @@ in
       message = "Invalid member ID.";
     }
   ];
-  nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "open-webui";
   system.stateVersion = "26.11";
 }
