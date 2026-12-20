@@ -50,8 +50,11 @@ def check(data):
                 or any(status(443, path, domain=domain, context=context, method=method) != expected
                        for path in ("/api/profiles/projects/tree", "/api/cron/jobs")
                        for method, expected in (("GET", 401), ("POST", 403)))
+                or status(443, "/household/1", domain=domain, context=context) != 401
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
+        if name in data.get("rooms", {}):
+            continue
         provider = json.loads((cred / "provider").read_text())
         if provider.get("auth") == "chatgpt":
             if not Path(f"/var/lib/hermes-{name}/.hermes/auth.json").exists():

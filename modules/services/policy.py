@@ -1,4 +1,5 @@
 """Limit the pinned Webapp's multiplexed RPC socket to personal chat."""
+import os
 import sys
 from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
@@ -18,6 +19,8 @@ queue = _WSDispatchLanes.queue_request
 async def chat_only(self, req, **kwargs):
     method = req.get("method") if isinstance(req, dict) else None
     params = req.get("params", {}) if isinstance(req, dict) else {}
+    if os.environ.get("ROOM") and isinstance(params, dict):
+        params.pop("model_override", None)
     if method == "client.capabilities":
         # Mobile verifies the connection here. Exclude device and local desktop registration.
         req["params"] = {k: v for k, v in params.items() if k == "client"} if isinstance(params, dict) else {}

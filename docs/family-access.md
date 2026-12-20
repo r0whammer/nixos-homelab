@@ -56,3 +56,5 @@ sudo bash /etc/nixos/scripts/remove-user.sh sam
 Removal disables the virtual host and the gateway after a successful deployment. Confirm from a second SSH session. Verify service removal and delete the DNS record. A failed or rolled-back deployment can still serve the old generation. Stop the gateway immediately if revocation is urgent and complete the deployment. To reinstate the same person use add-user and confirm reuse. Slots remain reserved so identities are never silently recycled.
 
 To erase an **active** member instead, run `sudo bash /etc/nixos/scripts/remove-user.sh sam --delete` and type `DELETE sam` after deployment. The primary member is protected. This deletes live local data, without securely erasing disk blocks or removing encrypted snapshots. Reconcile backup retention separately.
+
+See [room accounts and household access](household.md) for wall-mounted tablets, shared lists and permissions.

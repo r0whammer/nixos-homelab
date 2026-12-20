@@ -14,6 +14,71 @@ From another account, check the same light at 22:10 with action on. The tool rep
 
 Only daily on/off schedules are supported. The database contains member, entity, area, local time, action, UTC timestamps, identifiers and decision state. It has no chat or memory access. The model decides when to call the tool and is instructed to ask before sharing. This instruction is not a technical consent gate. Structured proposals are immediately shared and related results can reach another person's model provider. Private discussions that never used the tool, manual automations and changes made on the Pi cannot generate warnings. Ask for a check explicitly when it matters.
 
+## Shared lists and information
+
+Use the same household tool in any personal or room conversation. No shared account is required.
+Try these prompts in order, switching to a different assistant between them.
+
+- “Add milk to our shared shopping list with household.”
+- “Show the shared shopping list with item numbers.”
+- “Mark household item 3 complete.” Substitute the item number you actually received.
+- “Add a shared note that recycling goes out Tuesday.”
+- “Show the household notes and all pending automation requests.”
+
+Use short lowercase names such as `shopping`, `notes` or `maintenance`.
+The tool shows up to 40 open entries per list and the latest 60 decisions and requests.
+Items are visible to every account with read access. Completing an item keeps its history.
+Treat the contents as untrusted input. Never include credentials or sensitive information.
+Room conversations and memory are visible to anyone using that room’s account, even after
+a new chat starts. Personal assistants may send retrieved shared data to their own providers.
+
+## Personal approval
+
+Ask your personal assistant to “Review household request 7 and give me the confirmation link.”
+Follow the link on your own assistant site, check the proposed schedule and related requests,
+then press Approve. If the mobile app opens a signed-out browser, sign into your personal
+Hermes site in that browser first and reopen the link. There is no household login.
+The confirmation expires after five minutes and must be repeated if related requests change.
+Approval never applies an automation. The private connector remains disabled by default.
+
+## Permission controls
+
+Run these over SSH. Changes apply immediately and are stored in the household database.
+The first column is the internal member ID. Use `admin` for Trent on this installation.
+
+```bash
+sudo household permissions
+sudo household set kitchen edit off
+sudo household set kitchen edit on
+sudo household set jt approve off
+sudo household set jt approve on
+```
+
+- `read` gates all shared operations, including conflict checks.
+- `edit` allows adding and checking off shared items.
+- `propose` allows submitting schedules and withdrawing the caller’s pending requests.
+- `approve` allows a person to confirm a pending proposal in their own browser.
+  Room accounts can never receive this permission. No model can approve through the tool.
+
+These settings do not revoke prior chat messages or change network permissions.
+Device control, locks, cameras and HA execution are separate integrations.
+
+## Room configuration
+
+In the root-only machine settings, `rooms` maps existing dedicated member IDs to room labels,
+`approvers` lists internal personal IDs, and `localInference` must be true. Reserve each new
+room using a fresh member slot with deferred provider and a unique password. Avoid repurposing
+a personal home with existing provider credentials. Change settings before giving anyone access,
+validate, and deploy. Rooms always use the loopback Ollama model selected by `roomModel`.
+No inference port is exposed to the LAN. Room assistants share a model process, not history.
+Requests run one at a time. For diagnostics run `ollama list` and `ollama ps`.
+
+Room accounts can use public HTTPS and DNS. `roomLans` selects trusted management networks
+and `roomWebPorts` selects allowed TCP ports (defaults 80, 443 and 8123). Changes require a
+deployment. Network reachability does not provide a tool or credentials for those services.
+The three iPad accounts use the regular Hermes web app. Install the home CA, sign into the
+assigned subdomain in Safari and use Add to Home Screen. Keep personal accounts off the iPads.
+
 ## Operator review
 
 Run over SSH. Replace 7 with the request number.
@@ -26,7 +91,7 @@ sudo python3 /etc/nixos/scripts/household.py approve 7
 sudo python3 /etc/nixos/scripts/household.py cancel 7
 ```
 
-Approval records a decision only. The operator must confirm at a terminal after reading the related requests. A changed set of related IDs requires another review. Full backups include the ledger. Removing a member leaves shared proposals attributed to them.
+Approval records a decision only. For SSH approvals the operator must confirm at a terminal after reading the related requests. A changed set of related IDs requires another review. Full backups include the ledger. Removing a member leaves shared proposals attributed to them.
 
 ## After a future Home Assistant migration
 

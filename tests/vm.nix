@@ -9,6 +9,10 @@ pkgs.testers.runNixOSTest {
     inherit agent;
     inheritSettings = settings // {
       primaryLogin = "alex";
+      rooms.sam = "Test Room";
+      localInference = true;
+      roomLans = [ "192.0.2.0/24" ];
+      approvers = [ "trent" ];
       additionalLans = [
         {
           cidr = "10.10.5.0/24";
@@ -46,15 +50,25 @@ pkgs.testers.runNixOSTest {
       primaryLogin = "alex";
     };
     system.activationScripts.testCredentials.text = ''
-      for member in sam trent; do
-        dir=/var/lib/homelab/secrets/$member
-        mkdir -p "$dir"
-        chmod 700 "$dir"
-        for name in api owner signing; do
-          test -s "$dir/$name" || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$dir/$name"
+        for member in sam trent; do
+          dir=/var/lib/homelab/secrets/$member
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          for name in api signing; do
+            test -s "$dir/$name" || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$dir/$name"
+          done
+          ${pkgs.python3}/bin/python3 - "$member" "$dir" <<'PY'
+      import base64, hashlib, os, pathlib, secrets, sys
+      os.umask(0o077)
+      secret = secrets.token_hex(20)
+      pathlib.Path("/run/test-" + sys.argv[1]).write_text(secret)
+      salt = os.urandom(16)
+      digest = hashlib.scrypt(secret.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
+      (pathlib.Path(sys.argv[2]) / "owner").write_text("scrypt$16384$8$1$" + "$".join(
+          base64.b64encode(x).decode() for x in (salt, digest)))
+      PY
+          echo '{"model":{"provider":"openrouter","default":"unconfigured"}}' > "$dir/provider"
         done
-        echo '{"model":{"provider":"openrouter","default":"unconfigured"}}' > "$dir/provider"
-      done
     '';
   };
   testScript = ''
@@ -90,6 +104,7 @@ pkgs.testers.runNixOSTest {
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} propose")
     server.succeed("runuser -u hermes-trent -- python3 ${./household_vm.py} check")
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} approve")
+    server.succeed("python3 ${./review_vm.py}")
     server.fail("runuser -u hermes-sam -- cat /var/lib/household/requests.sqlite")
     server.fail("runuser -u hermes-sam -- cat /var/lib/hermes-trent/.hermes/config.yaml")
     server.fail("runuser -u hermes-sam -- curl --max-time 3 http://127.0.0.1:18001/v1/models")

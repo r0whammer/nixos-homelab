@@ -21,6 +21,16 @@ def connect(path):
         entity TEXT NOT NULL, area TEXT NOT NULL, time TEXT NOT NULL, action TEXT NOT NULL,
         created TEXT DEFAULT CURRENT_TIMESTAMP, state TEXT DEFAULT 'pending',
         decided TEXT, automation_id TEXT UNIQUE)""")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS items (
+            id INTEGER PRIMARY KEY, member TEXT NOT NULL, bucket TEXT NOT NULL, body TEXT NOT NULL,
+            created TEXT DEFAULT CURRENT_TIMESTAMP, done_by TEXT);
+        CREATE UNIQUE INDEX IF NOT EXISTS active_item ON items(bucket,body) WHERE done_by IS NULL;
+        CREATE TABLE IF NOT EXISTS permission (
+            member TEXT, capability TEXT, enabled INTEGER, PRIMARY KEY(member, capability));
+        CREATE TABLE IF NOT EXISTS decisions (
+            request INTEGER PRIMARY KEY, member TEXT NOT NULL, decided TEXT DEFAULT CURRENT_TIMESTAMP);
+    """)
     return db
 
 
@@ -73,10 +83,79 @@ def publish(item):
     return {"error": "Unverified write. Inspect Home Assistant before retrying the same ID."}
 
 
+ACCESS = json.loads(os.environ.get("ACCESS", "{}"))
+CAPABILITIES = ("read", "edit", "propose", "approve")
+
+
+def permissions(db, member):
+    role = ACCESS.get(member, {})
+    flags = {"read": True, "edit": True, "propose": True, "approve": role.get("approve", False)}
+    flags.update({r["capability"]: bool(r["enabled"]) for r in db.execute(
+        "SELECT * FROM permission WHERE member=?", (member,))})
+    if role.get("room", True):
+        flags["approve"] = False
+    return flags
+
+
+def require_access(db, member, capability):
+    flags = permissions(db, member)
+    if not flags["read"] or not flags[capability]:
+        raise ValueError
+
+
+def shared(db, member, req):
+    op = req.get("operation")
+    if member == "@operator" and op in ("permissions", "set"):
+        if op == "set":
+            name, cap, enabled = req["member"], req["capability"], req["enabled"]
+            if name not in ACCESS or cap not in CAPABILITIES or type(enabled) is not bool:
+                raise ValueError
+            if cap == "approve" and ACCESS[name]["room"]:
+                raise ValueError
+            db.execute("INSERT OR REPLACE INTO permission VALUES (?,?,?)", (name, cap, enabled))
+        return {n: dict(login=r["login"], room=r["room"], **permissions(db, n)) for n, r in ACCESS.items()}
+    require_access(db, member, "read")
+    if op == "requests" and set(req) == {"operation"}:
+        return {"requests": [dict(r) for r in db.execute(
+            "SELECT id,member,entity,area,time,action,state, (SELECT member FROM decisions WHERE request=id) AS approved_by FROM requests ORDER BY id DESC LIMIT 60")]}
+    if op == "review" and set(req) == {"operation", "id"}:
+        result = handle(db, "@operator", req)
+        if permissions(db, member)["approve"]:
+            result["confirm_in_browser"] = f"https://{ACCESS[member]['domain']}/household/{req['id']}"
+        result["related"] = result["related"][:40]
+        return result
+    if op == "items" and set(req) <= {"operation", "list"}:
+        name = req.get("list")
+        if name is None:
+            return {"lists": [dict(r) for r in db.execute(
+                "SELECT bucket AS name,count(*) AS open FROM items WHERE done_by IS NULL GROUP BY bucket LIMIT 80")]}
+        return {"items": [dict(r) for r in db.execute(
+            "SELECT id,member,body,created FROM items WHERE bucket=? AND done_by IS NULL ORDER BY id DESC LIMIT 40",
+            (name,))]}
+    if op == "add" and set(req) == {"operation", "list", "text"}:
+        require_access(db, member, "edit")
+        bucket, text = req["list"], req["text"].strip()
+        if not re.fullmatch("[a-z][a-z0-9_]{0,31}", bucket) or not text.isprintable() or not 1 <= len(text) <= 240:
+            raise ValueError
+        db.execute("INSERT OR IGNORE INTO items(member,bucket,body) VALUES (?,?,?)", (member, bucket, text))
+        return dict(db.execute("SELECT id,member,bucket,body FROM items WHERE bucket=? AND body=? AND done_by IS NULL",
+                               (bucket, text)).fetchone())
+    if op == "complete" and set(req) == {"operation", "id"} and type(req["id"]) is int:
+        require_access(db, member, "edit")
+        if db.execute("UPDATE items SET done_by=? WHERE id=? AND done_by IS NULL", (member, req["id"])).rowcount != 1:
+            raise ValueError
+        return {"completed": req["id"]}
+    raise ValueError
+
+
 def handle(db, member, req):
     if not isinstance(req, dict):
         raise ValueError
     op = req.get("operation")
+    if op in ("requests", "items", "add", "complete", "permissions", "set") or (op == "review" and member != "@operator"):
+        return shared(db, member, req)
+    if member != "@operator":
+        require_access(db, member, "propose" if op in ("propose", "withdraw") else "read")
     if member == "@operator" and op == "list":
         return {"requests": [dict(r) for r in db.execute("SELECT * FROM requests ORDER BY id DESC LIMIT 100")]}
     if op in ("review", "approve", "cancel", "withdraw", "apply"):
@@ -136,9 +215,9 @@ class Handler(socketserver.StreamRequestHandler):
                 raise ValueError
             with self.server.db as db:
                 result = handle(db, member, json.loads(payload))
-        except (KeyError, TypeError, ValueError, RecursionError, OverflowError):
-            result = {"error": "Invalid or unauthorized request. Use a daily entity, area, HH:MM and on/off."}
-        self.wfile.write(json.dumps(result).encode() + b"\n")
+        except (KeyError, TypeError, ValueError, RecursionError, OverflowError, AttributeError, sqlite3.Error):
+            result = {"error": "Invalid request or permission denied."}
+        self.wfile.write(json.dumps(result, ensure_ascii=False).encode() + b"\n")
 
 
 if __name__ == "__main__":

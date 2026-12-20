@@ -10,6 +10,16 @@
   locale = "en_US.UTF-8";
   localHomeAssistant = false;
   localInference = false;
+  rooms = { };
+  # Only explicitly selected home LANs, never the VPN client exception.
+  roomLans = [ ];
+  roomWebPorts = [
+    80
+    443
+    8123
+  ];
+  approvers = [ ];
+  roomModel = "qwen3:4b-instruct-2507-q4_K_M";
   static = null;
   # Installer overrides: Wi-Fi fallback { ssid, mac } and console password login.
   wifi = null;

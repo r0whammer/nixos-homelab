@@ -128,4 +128,6 @@ if __name__ == "__main__":
     require(name in json.loads(Path("/etc/homelab/machine.json").read_text())["members"], "Unknown member")
     mode = sys.argv[2] if len(sys.argv) > 2 else "provider"
     require(mode in ("provider", "api", "signing"), "Use provider, api or signing")
+    require(mode != "provider" or name not in json.loads(Path("/etc/homelab/machine.json").read_text()).get("rooms", {}),
+            "Room assistants always use the local model")
     configure(Path("/var/lib/homelab/secrets") / name, provider_input(name) if mode == "provider" else None, mode)

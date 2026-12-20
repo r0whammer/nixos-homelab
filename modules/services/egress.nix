@@ -7,6 +7,11 @@
 let
   s = inheritSettings;
   rules = i: ''
+    ${lib.optionalString (i.room != null && s.roomLans != [ ] && s.roomWebPorts != [ ])
+      "meta skuid ${toString i.agentUid} fib daddr type != local ip daddr { ${lib.concatStringsSep ", " s.roomLans} } tcp dport { ${
+        lib.concatMapStringsSep ", " toString s.roomWebPorts
+      } } accept"
+    }
     meta skuid ${toString i.agentUid} jump provider
   '';
 in

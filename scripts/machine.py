@@ -63,6 +63,16 @@ def validate(data):
                 "Check static address, LAN and gateway")
     disabled = data.get("disabled", {})
     require(admin in data["members"] and not disabled.keys() & data["members"].keys(), "Invalid active roster")
+    home_lans = {data["trusted4"]} | {lan["cidr"] for lan in data.get("additionalLans", []) if lan["ssh"]}
+    require(all(net in home_lans for net in data.get("roomLans", [])), "Room LAN outside trusted networks")
+    require(all(type(port) is int and 1 <= port <= 65535 for port in data.get("roomWebPorts", [])), "Invalid room port")
+    rooms = data.get("rooms", {})
+    approvers = data.get("approvers", [])
+    require(isinstance(rooms, dict) and (not rooms or data.get("localInference") is True)
+            and admin not in rooms and all(name in data["members"] and isinstance(label, str)
+            and re.fullmatch(r"[A-Za-z0-9 ]{1,48}", label) for name, label in rooms.items()), "Invalid room roster")
+    require(isinstance(approvers, list) and all(name in data["members"] and name not in rooms
+            for name in approvers), "Only active personal accounts can approve")
     members = data["members"] | disabled
     for name in members:
         member_id(name)

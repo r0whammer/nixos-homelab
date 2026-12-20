@@ -197,6 +197,19 @@ class Safety(unittest.TestCase):
         with patch("builtins.input", return_value=""):
             self.assertEqual(credentials.provider_input(), credentials.DEFERRED)
 
+    def test_room_roles(self):
+        data = self.data | dict(members={"trent": 1, "kitchen": 2}, rooms={"kitchen": "Kitchen"},
+                                approvers=["trent"], localInference=True, roomLans=[self.data["trusted4"]])
+        with patch("machine.fingerprint"):
+            validate(data)
+            for options in (dict(approvers=["kitchen"]), dict(localInference=False),
+                            dict(roomLans=["192.168.99.0/24"]), dict(roomWebPorts=[0])):
+                with self.assertRaises(ValueError):
+                    validate(data | options)
+            validate(change(data, "disable", "kitchen"))
+            validate(change(data, "add", "kitchen"))
+            self.assertEqual(data["rooms"], {"kitchen": "Kitchen"})
+
     def test_primary_login(self):
         data = self.data | {"primaryLogin": "alex"}
         with patch("machine.fingerprint"):

@@ -16,6 +16,8 @@ def change(data, action, name):
         require(name not in active, "Already enabled")
         if name in disabled:
             active[name] = disabled.pop(name)
+            if name in data.get("disabledRooms", {}):
+                data.setdefault("rooms", {})[name] = data["disabledRooms"].pop(name)
         else:
             used = set(active.values()) | set(disabled.values())
             require(len(used) < 99, "No free slot")
@@ -23,6 +25,10 @@ def change(data, action, name):
     else:
         require(name in active and name != data["admin"], "Cannot disable this member")
         disabled[name] = active.pop(name)
+        if name in data.get("approvers", []):
+            data["approvers"].remove(name)
+        if name in data.get("rooms", {}):
+            data.setdefault("disabledRooms", {})[name] = data["rooms"].pop(name)
     return data
 
 
