@@ -1,24 +1,13 @@
-"""Use the same ticket, JSON-RPC and streaming socket as the native browser client."""
+"""Exercise both mobile and browser chat through their respective ticket flows."""
 import json
 import sys
 import socket
 from websockets.sync.client import connect
 
 port, domain, cookies, ticket, native_ticket = json.load(sys.stdin)
-with connect("ws://" + domain + "/api/ws?ticket=" + native_ticket,
-             sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
-             additional_headers={"X-Forwarded-Proto": "https"}) as native:
-    native.send(json.dumps(dict(jsonrpc="2.0", id=1, method="client.capabilities", params={})))
-    while True:
-        reply = json.loads(native.recv(timeout=15))
-        if reply.get("id") == 1:
-            assert "server_requests" in reply.get("result", {})
-            break
 
 
-with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
-             origin="https://" + domain, additional_headers={"Cookie": cookies, "X-Forwarded-Proto":"https"},
-             subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + ticket]) as ws:
+def exercise_chat(ws, client):
     def rpc(method, **params):
         ws.send(json.dumps(dict(jsonrpc="2.0", id=method, method=method, params=params)))
         while True:
@@ -26,6 +15,12 @@ with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0
             if frame.get("id") == method:
                 return frame
 
+    if client == "mobile":
+        assert "server_requests" in rpc("client.capabilities")["result"]
+        assert "durable-admission-v1" in rpc("runtime.describe")["result"]["capabilities"]
+        roster = rpc("profiles.list", include_sessions=True)["result"]["profiles"]
+        assert len(roster) == 1
+        assert rpc("profiles.create", name="blocked")["error"]["code"] == -32601
     assert rpc("config.set")["error"]["code"] == -32601
     for method, field in [("setup.status", "provider_configured"), ("setup.runtime_check", "ok")]:
         frame = rpc(method)
@@ -34,12 +29,23 @@ with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0
     created = rpc("session.create", source="gui", toolsets=["terminal"])
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
-    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-1", text="Say hello")
+    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello")
     assert "result" in sent, sent.get("error")
     for _ in range(200):
         message = ws.recv(timeout=45)
         if "local-fixture-answer" in message:
-            print("Authenticated native Webapp streaming passed")
+            print(client, "authenticated streaming passed")
             break
     else:
         raise AssertionError("No answer")
+
+
+with connect("ws://" + domain + "/api/ws?ticket=" + native_ticket,
+             sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
+             additional_headers={"X-Forwarded-Proto": "https"}) as ws:
+    exercise_chat(ws, "mobile")
+
+with connect("ws://" + domain + "/api/ws", sock=socket.create_connection(("127.0.0.1", port)), proxy=None,
+             origin="https://" + domain, additional_headers={"Cookie": cookies, "X-Forwarded-Proto":"https"},
+             subprotocols=["hermes-gateway-v1", "hermes-gateway-ticket." + ticket]) as ws:
+    exercise_chat(ws, "browser")

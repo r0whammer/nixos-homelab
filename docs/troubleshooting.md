@@ -74,3 +74,13 @@ The mobile Home screen also reads the project tree and scheduled jobs for the
 signed-in member’s isolated instance. The proxy allows only GET and HEAD on
 those two routes. The deployment check verifies that anonymous reads require
 login and that POST remains blocked.
+
+Keep `runtime.describe` available to authenticated chat clients. It advertises
+`durable-admission-v1` so mobile can send a submission ID with each prompt.
+If opening Hermes shows “Disabled on this family server” or sending returns
+`invalid_params`, reconnect after checking that capability. Preserve client IDs
+across retries so a previously accepted prompt cannot run twice under a new ID.
+
+The built-in Hermes conversation also uses `profiles.list` to locate its chat
+within the member’s own gateway. Each family member has a separate OS user and
+Hermes home. Profile creation and switching remain blocked.

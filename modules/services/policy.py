@@ -4,7 +4,7 @@ from hermes_cli.main import main
 from tui_gateway.ws import _WSDispatchLanes
 
 ALLOWED = set("""
-client.capabilities setup.status setup.runtime_check onboarding.state
+profiles.list runtime.describe client.capabilities setup.status setup.runtime_check onboarding.state
 session.create session.resume session.list session.active_list session.info session.status
 session.history session.messages session.events.since session.title session.usage session.close
 session.activate session.archive session.branch session.branch_stored session.branch_whole
