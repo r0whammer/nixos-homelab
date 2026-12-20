@@ -93,6 +93,7 @@ let
     in
     lib.mkMerge [
       (identity a i.agentUid)
+      (lib.mkIf (i.room == null) (import ./workspace.nix { inherit pkgs i; }))
       { users.users.${a}.extraGroups = [ "household" ]; }
       {
         systemd.services.${a} =
@@ -108,6 +109,8 @@ let
                 HERMES_HOME = "/var/lib/${a}/.hermes";
                 HERMES_MANAGED = "nixos";
                 MEMBER = i.login;
+                HOUSE_ZONE = s.timezone;
+                WORK_SOCKET = if i.room == null then "/run/work-${i.name}.sock" else "";
                 ROOM = if i.room == null then "" else i.room;
                 ROOM_MODEL = if s.localInference then s.roomModel else "";
                 ROOM_CONTEXT = toString s.roomContext;

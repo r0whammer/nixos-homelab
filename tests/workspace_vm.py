@@ -1,0 +1,26 @@
+import socket
+import sys
+
+
+def run(command):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(30)
+        sock.connect("/run/work-trent.sock")
+        sock.sendall(command.encode())
+        sock.shutdown(socket.SHUT_WR)
+        return sock.makefile("rb").read().decode()
+
+
+if sys.argv[1] == "room":
+    try:
+        run("pwd")
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError("room accessed a personal workspace")
+else:
+    out = run("set -e; test ! -e /etc/homelab; test ! -e /var/lib/hermes-trent; "
+              "test ! -e /run/credentials; test ! -e /run/household; "
+              "python3 -c 'print(6*7)' > example")
+    assert "Exit status 0" in out, out
+    assert "42" in run("cat example")
