@@ -59,7 +59,7 @@ If only the bootloader was damaged after an otherwise successful install, try `s
 
 ## Hermes shows 100% and waits at setup
 
-The startup bar tracks the gateway. Chat also requires a configured model. Run `sudo bash /etc/nixos/scripts/healthcheck.sh`. If the provider is deferred, use `sudo bash /etc/nixos/scripts/configure-secrets.sh admin` with your actual member ID. Choose option 1 for ChatGPT, authorize on your own device and finish the model selection in the terminal. The managed server rejects browser configuration writes. Reload the site after the restart. The client needs setup.status and setup.runtime_check on the authenticated chat socket. Both are exercised by tests/socket_chat.py.
+The startup bar tracks the gateway. Chat also requires a configured model. Run `sudo bash /etc/nixos/scripts/healthcheck.sh`. If the provider is deferred, use `sudo bash /etc/nixos/scripts/configure-secrets.sh admin` with your actual member ID. Choose option 1 for ChatGPT, authorize on your own device and finish the model selection in the terminal. A personal account can save model and provider settings from its own site. A room account still rejects those writes. Reload the site after the restart. The client needs setup.status and setup.runtime_check on the authenticated chat socket. Both are exercised by tests/socket_chat.py.
 
 ## Mobile app rejects a saved password
 
@@ -90,10 +90,15 @@ The mobile Model sheet lists providers from `model.options` and reads Fast,
 reasoning and the approval mode with `config.get`. A new chat also loads
 `commands.catalog`. Those reads stay available. `config.get` for `full`,
 `profile` or any other key remains disabled, and `config.set` stays blocked.
-Model changes still go through `session.mutate`. If the sheet shows “Disabled
+A chat can still switch models with `session.mutate`. The settings Model,
+Providers, Skills, Connections, Plugins and MCP screens use the personal
+HTTPS routes and the matching socket methods. A 403 means the proxy blocked
+the path. Most of those routes return 401 without a login. The dashboard
+plugin list can answer without a session once the proxy allows it. Room
+sites keep those settings paths blocked. If the sheet shows “Disabled
 on this family server” and “No models to show”, reconnect after confirming
 `model.options` and those sheet reads are allowed. The browser picker uses
-`/api/model/options`.
+`/api/model/options`. Saving a model uses `/api/model/set`.
 
 Session Details fills the context breakdown from `session.context_breakdown`.
 The Usage row reads `session.account_usage` and `session.stats`. Those session
@@ -102,4 +107,4 @@ family socket refusing a method that is not classified for chat. After a Hermes
 update, rerun `tests/chat.py`. It compares the pinned gateway inventory with
 `modules/services/gateway_policy.py` and fails until every new method is
 recorded. Classify a new chat read there. Leave host, vault, billing and
-configuration writes disabled.
+`config.set` disabled. Personal settings methods belong in the personal class.

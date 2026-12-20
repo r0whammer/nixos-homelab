@@ -22,6 +22,10 @@ def exercise_chat(ws, client):
         assert len(roster) == 1
         assert rpc("profiles.create", name="blocked")["error"]["code"] == -32601
     assert rpc("config.set")["error"]["code"] == -32601
+    for method in ("connectors.list", "mcp.servers.list", "plugins.list", "toolsets.list"):
+        frame = rpc(method)
+        assert frame.get("error", {}).get("code") != -32601, (method, frame)
+    assert rpc("tools.configure", action="enable", names=["terminal"])["error"]["code"] == -32601
     assert rpc("config.get", key="full")["error"]["code"] == -32601
     assert rpc("config.get", key="profile")["error"]["code"] == -32601
     catalog = rpc("model.options", explicit_only=True)

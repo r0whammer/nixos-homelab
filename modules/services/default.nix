@@ -95,7 +95,7 @@ let
       a = "hermes-${i.name}";
       secrets = "/var/lib/homelab/secrets/${i.name}";
       key = "api:${secrets}/api";
-      launcher = "${pkgs.python3}/bin/python3 ${./launch.py}";
+      launcher = "${pkgs.python3.withPackages (ps: [ ps.pyyaml ])}/bin/python3 ${./launch.py}";
     in
     lib.mkMerge [
       (identity a i.agentUid)
@@ -119,7 +119,9 @@ let
             {
               environment = {
                 HERMES_HOME = "/var/lib/${a}/.hermes";
-                HERMES_MANAGED = "nixos";
+                # Personal accounts save model, provider, skill, plugin and MCP settings.
+                # Room accounts stay package-managed so a shared iPad cannot change them.
+                HERMES_MANAGED = if i.room == null then "false" else "nixos";
                 MEMBER = i.login;
                 HOUSE_ZONE = s.timezone;
                 HOUSE_ROOMS = lib.concatStringsSep ", " (lib.attrValues s.rooms);

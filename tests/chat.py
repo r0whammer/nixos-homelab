@@ -164,7 +164,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects"}, tools
+    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects", "skills_list", "skill_view", "skill_manage", "manage_connections"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")
 
     assert server.personal_seen and local.personal_seen
@@ -184,4 +184,6 @@ with fixture_home() as directory, ExitStack() as stack:
         assert b"local-fixture-answer" in reply.read()
     assert "shared_files" in local.room_tools, local.room_tools
     assert "workspace_shell" not in local.room_tools
+    assert "skill_manage" not in local.room_tools
+    assert "manage_connections" not in local.room_tools
     print("Personal and room guidance reached their respective model requests")

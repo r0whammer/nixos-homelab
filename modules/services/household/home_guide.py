@@ -46,6 +46,9 @@ def guide(env):
         if env.get("WORK_SOCKET"):
             lines.append("Use workspace_shell for Bash, Git and file operations, run_python to save and run scripts. "
                          "Check exit_code and stdout. " + ("Internet and LAN enabled." if env.get("WORK_NETWORK") else "Offline shell."))
+        if not room:
+            lines.append("Change this account's model, providers, skills, connections, plugins and MCP servers in its own settings. "
+                         "Host terminal, file, browser and code tools stay unavailable.")
         if env.get("PERSONAL_WORKSPACE"):
             lines.append("Private /workspace persists across models. Each call starts in the chat folder. "
                          "Use personal_projects to list, create or select /workspace/projects/<slug>. "

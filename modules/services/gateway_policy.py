@@ -71,8 +71,21 @@ usage.bars
 
 # Available only on a personal account. The gateway still rewrites paths and fields.
 PERSONAL = frozenset("""
-projects.archive projects.create projects.for_cwd projects.get projects.list projects.project_sessions
-projects.set_active projects.tree projects.update session.cwd.set session.workspace.move
+connection.respond connectors.accounts connectors.accounts.remove connectors.accounts.rename
+connectors.catalog connectors.connect connectors.list connectors.operation.status connectors.operation.wake
+connectors.policy.get connectors.policy.set connectors.tools
+mcp.catalog mcp.servers.add mcp.servers.list mcp.servers.oauth.callback mcp.servers.oauth.cancel
+mcp.servers.oauth.poll mcp.servers.oauth.start mcp.servers.remove mcp.servers.set_api_key
+mcp.servers.status mcp.servers.test model.disconnect model.save_key
+plugins.catalog.lookup plugins.list plugins.manage projects.archive projects.create projects.for_cwd
+projects.get projects.list projects.project_sessions projects.set_active projects.tree projects.update
+reload.env reload.mcp session.cwd.set session.workspace.move skills.manage skills.reload
+tools.configure tools.list tools.show toolsets.list
+""".split())
+
+# Settings may not turn these back on. The launcher also restores the lock on restart.
+LOCKED_TOOLSETS = frozenset("""
+terminal file browser web code_execution delegation cronjob session_search
 """.split())
 
 # Reached only through the checks in policy.py.

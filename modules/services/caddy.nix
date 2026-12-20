@@ -72,14 +72,26 @@
               @blocked {
                 not path ${
                   lib.optionalString (i.room == null && lib.elem i.name inheritSettings.serverOperators) "/server/*"
-                } /household/* / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/auth/ws-ticket /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/profiles/projects/tree /api/cron/jobs /api/analytics/usage /api/sessions /api/sessions/*
+                } /household/* / /login /auth/password-login /auth/logout /assets/* /ds-assets/* /emojibase/* /licenses/* /hermes*.png /apple-touch-icon.png /hermes-build.json /manifest.webmanifest /favicon.ico /sw.js /api/status /api/config /api/config/issues /api/config/defaults /api/health /api/auth/me /api/auth/providers /api/auth/ws-ticket /api/webapp/socket-ticket /api/webapp/experiments/evaluate /api/ws /api/ui-preferences /api/model/info /api/model/options /api/memory /api/profiles /api/profiles/active /api/profiles/sessions /api/profiles/sessions/sidebar /api/profiles/projects/tree /api/cron/jobs /api/analytics/usage /api/sessions /api/sessions/* ${
+                  lib.optionalString (i.room == null)
+                    "/api/config/schema /api/model/* /api/providers /api/providers/* /api/skills /api/skills/* /api/mcp /api/mcp/* /api/plugins /api/plugins/* /api/dashboard/plugins /api/dashboard/plugins/* /api/dashboard/agent-plugins /api/dashboard/agent-plugins/* /api/dashboard/plugin-providers /dashboard-plugins/* /api/env /api/env/* /api/tools/toolsets /api/tools/toolsets/*"
+                }
               }
               respond @blocked 403
               @readOnly {
-                path /api/config /api/config/* /api/profiles /api/profiles/active /api/profiles/projects/tree /api/cron/jobs /api/memory /api/model/* /api/sessions/import
+                path /api/profiles /api/profiles/active /api/profiles/projects/tree /api/cron/jobs /api/memory /api/sessions/import ${
+                  lib.optionalString (i.room != null) "/api/config /api/config/* /api/model/*"
+                }
                 not method GET HEAD
               }
               respond @readOnly 403
+              ${lib.optionalString (i.room == null) ''
+                @lockedTools {
+                  path /api/tools/toolsets/terminal /api/tools/toolsets/terminal/* /api/tools/toolsets/file /api/tools/toolsets/file/* /api/tools/toolsets/browser /api/tools/toolsets/browser/* /api/tools/toolsets/web /api/tools/toolsets/web/* /api/tools/toolsets/code_execution /api/tools/toolsets/code_execution/* /api/tools/toolsets/delegation /api/tools/toolsets/delegation/* /api/tools/toolsets/cronjob /api/tools/toolsets/cronjob/* /api/tools/toolsets/session_search /api/tools/toolsets/session_search/*
+                  not method GET HEAD
+                }
+                respond @lockedTools 403
+              ''}
               @foreign {
                 header Origin *
                 not header Origin https://${i.domain}

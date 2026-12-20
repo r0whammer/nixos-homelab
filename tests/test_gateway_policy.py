@@ -21,10 +21,16 @@ class GatewayPolicy(unittest.TestCase):
             self.assertTrue(gateway_policy.allowed(method), method)
         for method in ("config.set", "config.show", "shell.exec", "cli.exec", "vault.list",
                        "billing.charge", "profiles.create", "session.delete", "projects.delete",
-                       "projects.list", "mcp.servers.add", "cron.manage"):
+                       "projects.list", "mcp.servers.add", "cron.manage", "skills.manage",
+                       "connectors.list", "plugins.manage", "tools.configure"):
             self.assertFalse(gateway_policy.allowed(method), method)
         self.assertTrue(gateway_policy.allowed("projects.list", personal=True))
+        self.assertTrue(gateway_policy.allowed("mcp.servers.add", personal=True))
+        self.assertTrue(gateway_policy.allowed("skills.manage", personal=True))
+        self.assertTrue(gateway_policy.allowed("connectors.list", personal=True))
+        self.assertTrue(gateway_policy.allowed("plugins.manage", personal=True))
         self.assertFalse(gateway_policy.allowed("projects.delete", personal=True))
+        self.assertFalse(gateway_policy.allowed("config.set", personal=True))
         self.assertIn("session.mutate", gateway_policy.CONTROLLED)
         self.assertFalse(gateway_policy.allowed("session.mutate"))
         self.assertFalse(gateway_policy.allowed("config.get"))

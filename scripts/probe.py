@@ -45,6 +45,8 @@ def check(data):
         if not key or key in keys:
             raise RuntimeError(f"{name}: missing or duplicate API credential")
         keys.add(key)
+        personal = name not in data.get("rooms", {})
+        settings = 401 if personal else 403
         if (status(18000 + slot, "/v1/models") not in (401, 403)
                 or status(18000 + slot, "/v1/models", key) != 200
                 or status(443, "/api/status", domain=domain, context=context) != 200
@@ -52,8 +54,14 @@ def check(data):
                 or any(status(443, path, domain=domain, context=context, method=method) != expected
                        for path in ("/api/profiles/projects/tree", "/api/cron/jobs")
                        for method, expected in (("GET", 401), ("POST", 403)))
+                or any((status(443, path, domain=domain, context=context) == 403) == personal
+                       for path in ("/api/model/auxiliary", "/api/providers/oauth", "/api/skills",
+                                    "/api/mcp/servers", "/api/dashboard/plugins", "/api/env"))
+                or (personal and status(443, "/api/model/set", domain=domain, context=context, method="POST") == 403)
                 or status(443, "/household/1", domain=domain, context=context) != 401
-                or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
+                or status(443, "/api/host-terminal", domain=domain, context=context) != 403
+                or status(443, "/api/hermes/update", domain=domain, context=context) != 403
+                or status(443, "/api/tools/terminal/backend", domain=domain, context=context, method="PUT") != 403):
             raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
         provider = json.loads((cred / "provider").read_text())
         if provider.get("auth") == "chatgpt":

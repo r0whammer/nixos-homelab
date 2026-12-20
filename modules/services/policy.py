@@ -37,20 +37,27 @@ SAFE_CONFIG_READS = {"fast", "reasoning", "approvals.mode", "approval_mode"}
 queue = _WSDispatchLanes.queue_request
 
 
+SAFE_PICK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,100}")
+
+
 def allowed_pick(params):
-    if not isinstance(params, dict) or os.environ.get("ROOM") or not os.environ.get("CHAT_LOCAL_PICK"):
+    if not isinstance(params, dict) or os.environ.get("ROOM"):
         return False
     model, provider = params.get("model"), params.get("provider")
-    if not isinstance(model, str) or not model:
+    if not isinstance(model, str) or not isinstance(provider, str):
         return False
-    if model == os.environ.get("CHAT_LOCAL_PICK") and provider == "custom:home-local":
+    if not SAFE_PICK.fullmatch(model) or not SAFE_PICK.fullmatch(provider):
+        return False
+    if params.get("base_url") or params.get("api_key"):
+        return False
+    if os.environ.get("CHAT_LOCAL_PICK") and model == os.environ.get("CHAT_LOCAL_PICK") and provider == "custom:home-local":
         return True
     if provider == "custom:home-primary" and os.environ.get("CHAT_PRIMARY_PROVIDER") == "custom":
         return model == os.environ.get("CHAT_PRIMARY_MODEL")
-    if not provider or provider != os.environ.get("CHAT_PRIMARY_PROVIDER"):
-        return False
-    return model == os.environ.get("CHAT_PRIMARY_MODEL") or (
-        provider == "openai-codex" and bool(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}", model)))
+    if provider == os.environ.get("CHAT_PRIMARY_PROVIDER") and model == os.environ.get("CHAT_PRIMARY_MODEL"):
+        return True
+    # A personal account may select a model or provider saved from its own settings.
+    return True
 
 
 async def chat_only(self, req, **kwargs):
@@ -112,11 +119,20 @@ async def chat_only(self, req, **kwargs):
             return await self.reply(error, "send_failed", "policy response failed")
         req["params"] = {k: params[k] for k in ("key", "session_id", "profile") if k in params}
         return await queue(self, req, **kwargs)
+    if method == "tools.configure":
+        names = params.get("names", []) if isinstance(params, dict) else []
+        action = str(params.get("action", "")).strip().lower() if isinstance(params, dict) else ""
+        locked = [name for name in names if isinstance(name, str) and name.split(":", 1)[0] in gateway_policy.LOCKED_TOOLSETS]
+        if not personal or action not in {"enable", "disable"} or (action == "enable" and locked):
+            error = self.error(-32601, "Disabled on this family server", req.get("id") if isinstance(req, dict) else None)
+            return await self.reply(error, "send_failed", "policy response failed")
+        req["params"] = {k: params[k] for k in ("action", "names", "session_id") if k in params}
+        return await queue(self, req, **kwargs)
     if method in gateway_policy.NARROW:
         keep = gateway_policy.NARROW[method]
         req["params"] = {k: v for k, v in params.items() if k in keep} if isinstance(params, dict) else {}
-    # Personal project calls return above after the path rewrite. A fall-through stays disabled.
-    if not isinstance(method, str) or not gateway_policy.allowed(method):
+    # Personal project calls return above after the path rewrite.
+    if not isinstance(method, str) or not gateway_policy.allowed(method, personal=personal):
         error = self.error(-32601, "Disabled on this family server", req.get("id") if isinstance(req, dict) else None)
         return await self.reply(error, "send_failed", "policy response failed")
     return await queue(self, req, **kwargs)

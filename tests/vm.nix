@@ -31,51 +31,63 @@ pkgs.testers.runNixOSTest {
     };
   };
   node.pkgsReadOnly = false;
-  nodes.server = { pkgs, lib, ... }: {
-    imports = [
-      ../modules/core/access.nix
-      ../modules/core/networking.nix
-      ../modules/services
-    ];
-    users.users.root.hashedPasswordFile = lib.mkForce null;
-    system.stateVersion = "26.11";
-    virtualisation = {
-      memorySize = 8192;
-      cores = 4;
-      diskSize = 4096;
-    };
-    environment.systemPackages = [
-      pkgs.python3
-      pkgs.curl
-      pkgs.jq
-    ];
-    services.openssh.authorizedKeysFiles = [ "/run/test-key.pub" ];
-    environment.etc."homelab/machine.json".text = builtins.toJSON {
-      inherit (settings) admin domain members;
-      primaryLogin = "alex";
-    };
-    system.activationScripts.testCredentials.text = ''
-        for member in sam trent; do
-          dir=/var/lib/homelab/secrets/$member
-          mkdir -p "$dir"
-          chmod 700 "$dir"
-          for name in api signing; do
-            test -s "$dir/$name" || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$dir/$name"
+  nodes.server =
+    {
+      pkgs,
+      lib,
+      inheritSettings,
+      ...
+    }:
+    {
+      imports = [
+        ../modules/core/access.nix
+        ../modules/core/networking.nix
+        ../modules/services
+      ];
+      users.users.root.hashedPasswordFile = lib.mkForce null;
+      system.stateVersion = "26.11";
+      virtualisation = {
+        memorySize = 8192;
+        cores = 4;
+        diskSize = 4096;
+      };
+      environment.systemPackages = [
+        pkgs.python3
+        pkgs.curl
+        pkgs.jq
+      ];
+      services.openssh.authorizedKeysFiles = [ "/run/test-key.pub" ];
+      environment.etc."homelab/machine.json".text = builtins.toJSON {
+        inherit (inheritSettings)
+          admin
+          domain
+          members
+          rooms
+          ;
+        primaryLogin = "alex";
+      };
+      system.activationScripts.testCredentials.text = ''
+          for member in sam trent; do
+            dir=/var/lib/homelab/secrets/$member
+            mkdir -p "$dir"
+            chmod 700 "$dir"
+            for name in api signing; do
+              test -s "$dir/$name" || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$dir/$name"
+            done
+            ${pkgs.python3}/bin/python3 - "$member" "$dir" <<'PY'
+        import base64, hashlib, os, pathlib, secrets, sys
+        os.umask(0o077)
+        secret = secrets.token_hex(20)
+        pathlib.Path("/run/test-" + sys.argv[1]).write_text(secret)
+        salt = os.urandom(16)
+        digest = hashlib.scrypt(secret.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
+        (pathlib.Path(sys.argv[2]) / "owner").write_text("scrypt$16384$8$1$" + "$".join(
+            base64.b64encode(x).decode() for x in (salt, digest)))
+        PY
+            echo '{"model":{"provider":"openrouter","default":"unconfigured"}}' > "$dir/provider"
           done
-          ${pkgs.python3}/bin/python3 - "$member" "$dir" <<'PY'
-      import base64, hashlib, os, pathlib, secrets, sys
-      os.umask(0o077)
-      secret = secrets.token_hex(20)
-      pathlib.Path("/run/test-" + sys.argv[1]).write_text(secret)
-      salt = os.urandom(16)
-      digest = hashlib.scrypt(secret.encode(), salt=salt, n=16384, r=8, p=1, dklen=32)
-      (pathlib.Path(sys.argv[2]) / "owner").write_text("scrypt$16384$8$1$" + "$".join(
-          base64.b64encode(x).decode() for x in (salt, digest)))
-      PY
-          echo '{"model":{"provider":"openrouter","default":"unconfigured"}}' > "$dir/provider"
-        done
-    '';
-  };
+      '';
+    };
   testScript = ''
     from datetime import timedelta
     server.start(allow_reboot=True)
@@ -107,6 +119,8 @@ pkgs.testers.runNixOSTest {
     server.wait_for_open_port(18002, addr="127.0.0.1")
     server.succeed("python3 ${../scripts/probe.py}")
     server.succeed("grep -Fq 127.0.0.1:11434/v1 /var/lib/hermes-sam/.hermes/config.yaml && grep -Eq 'context_length[^0-9]+65536' /var/lib/hermes-sam/.hermes/config.yaml")
+    server.succeed("grep -Fq '\"skills\"' /var/lib/hermes-sam/.hermes/config.yaml && grep -Fq '\"connections\"' /var/lib/hermes-trent/.hermes/config.yaml")
+    server.fail("grep -Fq '\"platform_toolsets\": {\"cli\": [\"memory\", \"household\", \"skills\"' /var/lib/hermes-sam/.hermes/config.yaml")
     server.succeed("runuser -u hermes-trent -- python3 ${./workspace_vm.py} personal > /run/test-ops-link")
     server.succeed("runuser -u hermes-sam -- python3 ${./workspace_vm.py} room")
     server.succeed("nsenter --mount=/proc/$(systemctl show -p MainPID --value hermes-sam)/ns/mnt -- bash -ec 'test ! -e /shared/family-documents; test ! -e /shared/projects; for f in recipes manuals home-automation; do grep test /shared/$f/probe; if touch /shared/$f/write; then exit 1; fi; done'")
