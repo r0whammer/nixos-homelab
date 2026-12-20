@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import socket
 import ssl
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 
 ca = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt"
 context = ssl.create_default_context(cafile=ca)
@@ -17,6 +17,8 @@ def request(domain, path, method="GET", body="", cookie="", origin=None):
     headers = {"Cookie": cookie, "Origin": origin or "https://" + domain,
                "X-Household-Member": "trent",
                "Content-Type": "application/json" if path.startswith(("/auth", "/api/")) else "application/x-www-form-urlencoded"}
+    if path == "/api/chat/file-upload":
+        headers["Content-Type"] = "multipart/form-data; boundary=fixture"
     conn.request(method, path, body, headers)
     result = conn.getresponse()
     cookies = "; ".join(v.split(";")[0] for k,v in result.getheaders() if k.lower() == "set-cookie")
@@ -41,6 +43,17 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
     assert request(host, upload, "POST", payload)[0] == 401
     status, _, result, _ = request(host, upload, "POST", payload, cookie)
     assert status == 200 and json.loads(result)["ok"], status
+    preview = "/api/media?path=" + quote(json.loads(result)["path"])
+    assert request(host, preview)[0] == 401
+    assert request(host, preview, cookie=cookie)[0] == 200
+    for route, data in [
+        ("/api/chat/media-upload", json.dumps(dict(data_url="data:audio/wav;base64,YWJj", filename="clip.wav"))),
+        ("/api/chat/file-upload", b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\n'
+                                  b'Content-Type: text/plain\r\n\r\nnote\r\n--fixture--\r\n'),
+    ]:
+        assert request(host, route, "POST", data)[0] == 401
+        status, _, result, _ = request(host, route, "POST", data, cookie)
+        assert status == 200 and json.loads(result)["ok"], (route, status)
     code, _, html, _ = request(host, path, cookie=cookie)
     if member == "sam":
         assert code == 403, code

@@ -185,16 +185,24 @@ async def chat_only(self, req, **kwargs):
             if pick["provider"] == "custom":
                 pick["provider"] = "custom:home-primary"
             return await queue(self, req, **kwargs)
+    if method == "file.attach" and isinstance(params, dict):
+        # Never let a device path select a host file. Hermes verifies the upload
+        # receipt against its installation, reachable profile and uploads directory.
+        if isinstance(params.get("staged_upload"), dict) or params.get("data_url"):
+            req["params"] = {k: params[k] for k in ("session_id", "profile", "name", "data_url", "staged_upload")
+                             if k in params}
+            return await queue(self, req, **kwargs)
     if method == "prompt.submit" and isinstance(params, dict) and params.get("attachments"):
-        # The authenticated owner validates the profile cache, file bytes and size.
-        # Admit only the explicit image contract, never arbitrary server files.
-        images = params["attachments"]
-        if not (isinstance(images, list) and len(images) <= 10 and all(
+        # The authenticated owner checks the profile cache, file bytes and size.
+        items = params["attachments"]
+        if not (isinstance(items, list) and len(items) <= 10 and all(
                 isinstance(item, dict) and set(item) == {"path", "mime"}
-                and item["mime"] in ("image/png", "image/jpeg", "image/gif", "image/webp")
+                and isinstance(item["mime"], str)
+                and (item["mime"] in ("image/png", "image/jpeg", "image/gif", "image/webp")
+                     or item["mime"].startswith(("audio/", "video/")))
                 and isinstance(item["path"], str)
-                and Path(item["path"]).name.startswith(("upload_", "dashboard_"))
-                for item in images)):
+                and Path(item["path"]).name.startswith(("upload_", "clip_", "dashboard_"))
+                for item in items)):
             method = None
     if method == "session.mutate" and isinstance(req.get("params"), dict) and req["params"].get("operation") in ("archive", "rename", "compress", "rewind", "branch"):
         return await queue(self, req, **kwargs)

@@ -58,6 +58,8 @@ To erase an **active** member instead, run `sudo bash /etc/nixos/scripts/remove-
 
 A personal account can create extra agents on its own Hermes site. Those agents stay inside that person's Unix account, workspace and tool lock. Room accounts cannot create agents. See [room accounts and household access](household.md) for wall-mounted tablets, shared lists and permissions.
 
-### Chat images
+### Chat attachments
 
-Attach an image from your device in chat. Choose a model with vision support for image analysis. A connected cloud model can receive the image. Everyone using a room iPad can see its chats. Hermes stages uploads in the account's image cache. The gateway accepts uploaded image bytes and sends the images selected in the composer. Attaching arbitrary server paths stays disabled.
+Use the attachment button to choose images, documents (including PDFs), other files, audio or video. The web upload limits are 25 MiB for images, 16 MiB for general files and 64 MiB for audio or video. Native clients may impose smaller limits. Choose a model that supports the content. Uploading a binary file does not guarantee the model can interpret it. A connected cloud provider may receive the contents. Anyone using a room iPad can see its chat.
+
+Hermes accepts file bytes or its own staged upload receipts. It ignores device paths when bytes are provided. Arbitrary server file attachments remain disabled.

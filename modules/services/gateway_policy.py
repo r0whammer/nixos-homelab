@@ -59,7 +59,7 @@ worker.register
 
 # Chat, session inspection and the reads official clients need to open a conversation.
 CHAT = frozenset("""
-image.attach_bytes image.detach
+image.attach_bytes image.detach media.attach_bytes
 client.capabilities commands.catalog gateway.capabilities insights.get model.options onboarding.state
 ping profiles.list prompt.cancel prompt.history.add prompt.history.list prompt.replace_queued
 prompt.resume_queue prompt.steer_queued prompt.submit runtime.describe session.account_usage session.activate
@@ -93,7 +93,7 @@ terminal file browser web code_execution delegation cronjob session_search
 
 # Reached only through the checks in policy.py.
 CONTROLLED = frozenset("""
-config.get session.mutate
+config.get session.mutate file.attach
 """.split())
 
 # Older client names that this pin does not register. Harmless if a client still sends them.

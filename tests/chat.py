@@ -13,6 +13,7 @@ import subprocess
 import os
 import socketserver
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modules/services"))
+import profile_lock
 import gateway_policy
 import ledger
 
@@ -78,6 +79,9 @@ class Model(BaseHTTPRequestHandler):
         if any(m.get("role") == "tool" and "second-page-result" in str(m.get("content"))
                for m in body.get("messages", [])):
             self.server.output_seen = True
+        if any(m.get("role") == "user" and "fixture-text-content" in str(m.get("content"))
+               for m in body.get("messages", [])):
+            self.server.note_seen = True
         response = dict(id="chatcmpl-local", model="fixture", created=1)
         if body.get("stream"):
             chunks = [dict(**response, object="chat.completion.chunk", choices=[
@@ -193,8 +197,9 @@ with fixture_home() as directory, ExitStack() as stack:
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
     assert getattr(server, "output_seen", False), "Missing server output in model request"
+    assert getattr(server, "note_seen", False) and getattr(local, "note_seen", False), "attachment content missing"
     assert executed == [dict(operation="execute", script="id -u")], executed
-    named = json.loads((base / "agent/.hermes/profiles/fixture-agent/config.yaml").read_text())
+    named = profile_lock.read_config(base / "agent/.hermes/profiles/fixture-agent/config.yaml")
     assert named["platform_toolsets"]["cli"] == ["memory", "household", "skills", "connections", "mcp"]
     assert "terminal" in named["agent"]["disabled_toolsets"]
     assert (base / "agent/.hermes/profiles/fixture-agent/plugins/household").is_symlink()

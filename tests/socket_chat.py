@@ -1,5 +1,8 @@
 """Exercise both mobile and browser chat through their respective ticket flows."""
 from http.client import HTTPConnection
+import base64
+import struct
+import zlib
 import json
 import sys
 import socket
@@ -51,6 +54,30 @@ def named_socket(profile):
             last = exc
             time.sleep(0.5)
     raise last
+
+
+def photo():
+    # A valid 1024 x 1024 RGB PNG with uncompressed scanlines (>3 MiB).
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rgb = (b"\x00" + b"\x42\x70\x90"*1024)*1024
+    image = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1024, 1024, 8, 2, 0, 0, 0))
+             + chunk(b"IDAT", zlib.compress(rgb, 0)) + chunk(b"IEND", b""))
+    return base64.b64encode(image).decode()
+
+
+def file_upload():
+    conn = HTTPConnection("127.0.0.1", port, timeout=15)
+    data = (b'--fixture\r\nContent-Disposition: form-data; name="file"; filename="note.txt"\r\n'
+            b'Content-Type: text/plain\r\n\r\nfixture-text-content\r\n--fixture--\r\n')
+    conn.request("POST", "/api/chat/file-upload", data, headers={
+        "Host": domain, "Origin": "https://" + domain, "X-Forwarded-Proto": "https",
+        "Content-Type": "multipart/form-data; boundary=fixture", "Cookie": cookies})
+    response = conn.getresponse()
+    assert response.status == 200, response.status
+    result = json.loads(response.read())
+    conn.close()
+    return result["staged_upload"]
 
 
 def exercise_chat(ws, client):
@@ -108,13 +135,27 @@ def exercise_chat(ws, client):
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    if client == "mobile":
+        png = photo()
     image = rpc("image.attach_bytes", session_id=session, filename="pixel.png", content_base64=png)
     assert image["result"]["attached"], image.get("error")
     staged = dict(path=image["result"]["path"], mime="image/png")
     assert rpc("prompt.submit", session_id=session, text="blocked", submission_id="bad-image",
                attachments=[dict(path="/etc/passwd", mime="image/png")])["error"]["code"] == -32601
     assert rpc("image.attach", session_id=session, path="/etc/passwd")["error"]["code"] == -32601
-    print(client, "image staging and path restriction passed")
+    assert "error" in rpc("file.attach", session_id=session, path="/etc/passwd")
+    assert "error" in rpc("file.attach", session_id=session, staged_upload={"path": "/etc/passwd"})
+    source = (dict(staged_upload=file_upload()) if client == "browser" else
+              dict(data_url="data:text/plain;base64," + base64.b64encode(b"fixture-text-content").decode(),
+                   path="/etc/passwd"))
+    note = rpc("file.attach", session_id=session, name="note.txt", **source)
+    assert note.get("result", {}).get("attached"), note.get("error")
+    ref = note["result"]["ref_text"]
+    assert "/etc/passwd" not in ref
+    for name in ("voice.wav", "clip.mov"):
+        media = rpc("media.attach_bytes", session_id=session, filename=name, content_base64="YWJj")
+        assert media.get("result", {}).get("attached"), media.get("error")
+    print(client, "image, media and file staging and path restrictions passed")
     if client == "mobile":
         with named_socket("fixture-agent") as named:
             def named_rpc(method, **params):
@@ -157,7 +198,7 @@ def exercise_chat(ws, client):
     general = rpc("session.create", source="gui")
     assert general["result"]["info"]["cwd"].endswith("/general")
     assert "error" in rpc("session.cwd.set", session_id=session, cwd="/etc")
-    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello fixture-root",
+    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello fixture-root " + ref,
                attachments=[staged])
     assert "result" in sent, sent.get("error")
     prompted = False
