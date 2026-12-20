@@ -198,6 +198,18 @@ class Safety(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate(self.data | {"proxies": {"ha": proxy}})
 
+    def test_page_validation(self):
+        with patch("machine.fingerprint"):
+            validate(self.data | {"pages": {"ha": {"domain": "ha.home.arpa"}}})
+            for pages in ({"missing": {"domain": "missing.home.arpa"}},
+                          {"ha": {"domain": "hermes.home.arpa"}},
+                          {"ha": {"domain": "ha.home.arpa", "upstream": "http://192.168.3.76:8123"}}):
+                with self.assertRaises(ValueError):
+                    validate(self.data | {"pages": pages})
+            with self.assertRaises(ValueError):
+                validate(self.data | {"pages": {"ha": {"domain": "ha.home.arpa"}},
+                                      "proxies": {"x": {"domain": "ha.home.arpa", "upstream": "http://192.168.3.76:80"}}})
+
     def test_detected_lans(self):
         text4 = "3: wlan0    inet 192.168.5.209/24 brd 192.168.5.255 scope global dynamic noprefixroute wlan0\n"
         self.assertEqual(lans4(text4), [("192.168.5.0/24", "wlan0")])

@@ -57,6 +57,8 @@ Restart browsers and verify the exact member URL and its certificate.
 
 Each service gets its own name, and every name points at the server. In UniFi create one Host (A) record such as `server.home.arpa` for the server's reserved address and a CNAME per service pointing at it (or more A records if CNAME is unavailable).
 
+To serve a static page from this repository, put it at `modules/services/pages/NAME/index.html` and add `"pages": { "NAME": { "domain": "NAME.home.arpa" } }` to `/etc/homelab/machine.json`, then deploy. `ha.home.arpa` uses this for a placeholder until Home Assistant moves to this server.
+
 To publish a LAN service through Caddy, add it to `/etc/homelab/machine.json` and deploy with `sudo bash /etc/nixos/scripts/deploy.sh`:
 
 ```json

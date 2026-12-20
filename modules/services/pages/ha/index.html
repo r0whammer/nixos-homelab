@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home Assistant is moving</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1d2330;
+      --muted: #5b6475;
+      --accent: #1f7ae0;
+      --line: #e3e7ee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12151b;
+        --card: #1b2029;
+        --text: #e8ecf3;
+        --muted: #9aa4b5;
+        --accent: #5aa2f5;
+        --line: #2a313d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 32px 28px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .02em;
+      color: var(--accent);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 10px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 26px; line-height: 1.2; margin: 0 0 12px; }
+    p { margin: 0 0 14px; color: var(--muted); }
+    a.button {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    a.button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    small { display: block; margin-top: 20px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">Coming soon</span>
+    <h1>Home Assistant is moving to this server</h1>
+    <p>Home Assistant will live here at <strong>ha.home.arpa</strong> once it moves over from the Raspberry Pi.</p>
+    <p>Until then, keep using the current setup.</p>
+    <a class="button" href="http://192.168.3.76:8123">Open the current Home Assistant</a>
+    <small>Nothing has moved yet. Your automations and devices still run on the Pi.</small>
+  </main>
+</body>
+</html>

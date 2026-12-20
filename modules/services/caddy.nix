@@ -34,6 +34,18 @@
           '';
         }
       ) inheritSettings.proxies
+      # Static pages shipped in this repository, e.g. a placeholder for a future service.
+      // lib.mapAttrs' (
+        name: p:
+        lib.nameValuePair p.domain {
+          logFormat = null;
+          extraConfig = ''
+            tls internal
+            root * ${./pages + "/${name}"}
+            file_server
+          '';
+        }
+      ) inheritSettings.pages
       // lib.listToAttrs (
         map (
           i:

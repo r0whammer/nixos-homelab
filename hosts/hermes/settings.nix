@@ -13,6 +13,8 @@
   console = false;
   # Extra HTTPS sites proxied to LAN services, e.g. { ha = { domain = "ha.home.arpa"; upstream = "http://192.168.3.76:8123"; }; }
   proxies = { };
+  # Static pages from modules/services/pages/NAME, e.g. { ha = { domain = "ha.home.arpa"; }; }
+  pages = { };
   trusted6 = null;
   # Optional explicit exception for a dedicated private inference server.
   inferenceServer = null;

@@ -33,7 +33,7 @@ def validate(data):
         validate_wifi(data["wifi"])
         require(data["wifi"]["mac"] != data["mac"], "Wi-Fi and Ethernet MACs must differ")
     require(isinstance(data.get("console", False), bool), "console must be true or false")
-    validate_proxies(data)
+    validate_sites(data)
     require(re.fullmatch(r"/dev/disk/by-id/(ata-|nvme-|wwn-|scsi-)[A-Za-z0-9_+.:=-]+", data["disk"]),
             "Expected a persistent disk ID")
     require("/" in data["trusted4"], "Include the permanent LAN prefix length")
@@ -131,19 +131,32 @@ def lans6(addr_text):
     return found
 
 
-def validate_proxies(data):
-    """Extra Caddy sites: a home.arpa name proxied to http(s)://PRIVATE-IP:PORT on the LAN."""
+PAGES = Path(__file__).resolve().parents[1] / "modules/services/pages"
+
+
+def site_domain(kind, name, domain, taken):
+    require(isinstance(domain, str) and domain.endswith(".home.arpa") and domain not in taken and
+            all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", s) for s in domain.split(".")),
+            f"{kind} {name}: use an unused name under home.arpa")
+    taken.add(domain)
+
+
+def validate_sites(data):
+    """Extra Caddy sites under home.arpa: static pages from the repo, or LAN proxies."""
+    taken = {data["domain"]} | {f"{m}.{data['domain']}" for m in data["members"]}
+    pages = data.get("pages", {})
+    require(isinstance(pages, dict), "pages must be a mapping")
+    for name, page in pages.items():
+        require(re.fullmatch("[a-z][a-z0-9-]{0,30}", name) and isinstance(page, dict) and set(page) == {"domain"},
+                f"Page {name} needs domain only")
+        require((PAGES / name / "index.html").is_file(), f"Page {name}: no modules/services/pages/{name}/index.html")
+        site_domain("Page", name, page["domain"], taken)
     proxies = data.get("proxies", {})
     require(isinstance(proxies, dict), "proxies must be a mapping")
-    taken = {data["domain"]} | {f"{m}.{data['domain']}" for m in data["members"]}
     for name, proxy in proxies.items():
         require(re.fullmatch("[a-z][a-z0-9-]{0,30}", name) and isinstance(proxy, dict)
                 and set(proxy) == {"domain", "upstream"}, f"Proxy {name} needs domain and upstream only")
-        domain = proxy["domain"]
-        require(isinstance(domain, str) and domain.endswith(".home.arpa") and domain not in taken and
-                all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", s) for s in domain.split(".")),
-                f"Proxy {name}: use an unused name under home.arpa")
-        taken.add(domain)
+        site_domain("Proxy", name, proxy["domain"], taken)
         match = re.fullmatch(r"(https?)://(\d+\.\d+\.\d+\.\d+):(\d{1,5})", proxy["upstream"] or "")
         require(match and ipaddress.IPv4Address(match.group(2)).is_private and 0 < int(match.group(3)) < 65536,
                 f"Proxy {name}: upstream must be http(s)://PRIVATE-IP:PORT")
