@@ -42,6 +42,9 @@ def check(data):
                 or status(18000 + slot, "/v1/models", key) != 200
                 or status(443, "/api/status", domain=domain, context=context) != 200
                 or status(443, "/api/auth/ws-ticket", domain=domain, context=context, method="POST") != 401
+                or any(status(443, path, domain=domain, context=context, method=method) != expected
+                       for path in ("/api/profiles/projects/tree", "/api/cron/jobs")
+                       for method, expected in (("GET", 401), ("POST", 403)))
                 or status(443, "/api/host-terminal", domain=domain, context=context) != 403):
             raise RuntimeError(f"{name}: check API auth, terminal gate and HTTPS")
         provider = json.loads((cred / "provider").read_text())

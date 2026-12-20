@@ -69,3 +69,8 @@ a proxy rule blocking the route. Keep tickets, cookies and WebSocket query strin
 
 If verification times out after a successful upgrade, check that the chat policy accepts
 `client.capabilities`. Only client identity passes through this handshake.
+
+The mobile Home screen also reads the project tree and scheduled jobs for the
+signed-in member’s isolated instance. The proxy allows only GET and HEAD on
+those two routes. The deployment check verifies that anonymous reads require
+login and that POST remains blocked.
