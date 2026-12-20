@@ -83,7 +83,9 @@ in
   services.getty.helpLine = lib.mkAfter ''
 
     Ethernet lan0: \4{lan0}${lib.optionalString (wifi != null) "   Wi-Fi fallback wifi0: \\4{wifi0}"}
-    SSH: ssh ${s.admin}@ADDRESS-ABOVE   Network report: log in, then run sudo netcheck
+    SSH: ssh ${
+      if s.sshAdmin == null then s.admin else s.sshAdmin
+    }@ADDRESS-ABOVE   Network report: log in, then run sudo netcheck
   '';
   boot.initrd.systemd.network.links."10-home" = link;
   systemd.network = {

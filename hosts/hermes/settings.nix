@@ -2,6 +2,7 @@
 {
   hostname = "hermes";
   admin = "trent";
+  sshAdmin = null;
   github = "r0whammer";
   domain = "hermes.home.arpa";
   # Set in machine.json to move the primary login to its own subdomain.

@@ -24,6 +24,8 @@ def member_id(name):
 
 def validate(data):
     admin = member_id(data["admin"])
+    if data.get("sshAdmin") is not None:
+        member_id(data["sshAdmin"])
     require(re.fullmatch("[a-z][a-z0-9-]{0,61}[a-z0-9]|[a-z]", data["hostname"]), "Invalid hostname")
     require(data["domain"].endswith(".home.arpa") and len(data["domain"]) < 230 and
             all(re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", s)

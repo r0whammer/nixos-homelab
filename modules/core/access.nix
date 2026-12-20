@@ -6,7 +6,9 @@
 }:
 let
   # console enables a console-only password. SSH below still accepts public keys only.
-  inherit (inheritSettings) admin keys console;
+  inherit (inheritSettings) keys console;
+  admin =
+    if inheritSettings.sshAdmin == null then inheritSettings.admin else inheritSettings.sshAdmin;
 in
 {
   users = {

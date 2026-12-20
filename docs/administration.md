@@ -62,3 +62,7 @@ The VM test uses a synthetic management link and a disposable disk. A KVM-capabl
 The Hermes wrapper takes its release version from the locked upstream pyproject.toml. Check the version returned by /api/status after upgrades. A 0.0.0 stamp can cause mobile clients to reject a working gateway.
 
 After enabling `pascalInference`, reboot once so Nouveau unloads. Then confirm `nvidia-smi` and, after a local prompt, `ollama ps` showing GPU placement. Ollama waits for the NVIDIA driver at startup. Personal file tools use `/workspace`, which is the member's `/var/lib/work-MEMBER` directory.
+
+## Separate SSH and personal identities
+
+The optional `sshAdmin` machine setting selects the existing Linux administrator for SSH, console access and sudo. If unset, it defaults to `admin` (the primary Hermes member ID). On this server SSH remains `admin`, while the personal assistant, its slot 1 service, permission records and credential directory use `trent`. Keep `primaryLogin` set to `trent` to retain the landing page and subdomain. The disabled slot 4 is reserved as `retired4`. Do not reactivate that placeholder. The recovery copy under /var/lib/homelab/identity-backup is private to root. Rolling back to a generation before this rename also requires restoring the matching machine file, household database, service data and credentials while those services are stopped.
