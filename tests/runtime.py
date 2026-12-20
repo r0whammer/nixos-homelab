@@ -1,5 +1,6 @@
 """Real packaged services, ephemeral homes, no remote inference or machine activation."""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import errno
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,23 @@ def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+@contextmanager
+def fixture_home():
+    # A gateway child may finish writing .hermes after the launcher exits.
+    home = tempfile.TemporaryDirectory()
+    try:
+        yield home.name
+    finally:
+        for attempt in range(6):
+            try:
+                home.cleanup()
+                break
+            except OSError as error:
+                if error.errno != errno.ENOTEMPTY or attempt == 5:
+                    raise
+                time.sleep(0.25 * (attempt + 1))
 
 
 def stop(process):
@@ -60,7 +78,7 @@ def start(stack, base, mode, binary, port, env):
 
 
 def main():
-    with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+    with fixture_home() as directory, ExitStack() as stack:
         instances = []
         for member in ["alice", "bob"]:
             base = Path(directory) / member

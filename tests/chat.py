@@ -5,11 +5,10 @@ import json
 from pathlib import Path
 import secrets
 import sys
-import tempfile
 import threading
 from urllib import request
 
-from runtime import configure, free_port, start, login, password_hash, web_request
+from runtime import fixture_home, configure, free_port, start, login, password_hash, web_request
 import subprocess
 import os
 import socketserver
@@ -57,7 +56,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(data.encode())
 
 
-with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+with fixture_home() as directory, ExitStack() as stack:
     server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Model))
     local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Model))
     local.token = "ollama"
@@ -123,5 +122,5 @@ with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell"}, tools
+    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")
