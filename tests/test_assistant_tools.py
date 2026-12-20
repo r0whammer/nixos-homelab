@@ -9,10 +9,14 @@ class AssistantTools(unittest.TestCase):
         self.tools[tool["name"]] = tool["handler"]
 
     def test_room(self):
-        with patch.dict(os.environ, {"ROOM": "Kitchen", "WORK_SOCKET": "/not-used"}):
+        with patch.dict(os.environ, {"ROOM": "Kitchen", "WORK_SOCKET": "/not-used", "SHARED_FOLDERS": "recipes:manuals:home-automation"}):
             self.tools = {}
             household.register(self)
-            self.assertEqual(set(self.tools), {"household", "current_time", "weather_forecast", "search_web"})
+            self.assertEqual(set(self.tools), {"household", "current_time", "weather_forecast", "search_web", "shared_files"})
+            self.assertEqual(household.shared_read({})["folders"], ["recipes", "manuals", "home-automation"])
+            for path in ("family-documents", "recipes/../projects", "/etc/passwd"):
+                with self.assertRaises(ValueError):
+                    household.shared_read({"path": path})
             self.assertIn("local_time", self.tools["current_time"]({}))
             with self.assertRaises(ValueError):
                 household.workspace({"command": "pwd"})

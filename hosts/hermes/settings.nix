@@ -22,6 +22,12 @@
   ];
   approvers = [ ];
   serverOperators = [ ];
+  defaultRoomFolders = [
+    "recipes"
+    "manuals"
+    "home-automation"
+  ];
+  roomSharedFolders = { };
   developmentNetwork = false;
   roomModel = "qwen3:4b-instruct-2507-q4_K_M";
   roomContext = 65536; # Pinned Hermes requires at least 64,000 tokens.

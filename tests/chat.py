@@ -43,6 +43,16 @@ class Model(BaseHTTPRequestHandler):
                 if body.get("stream"):
                     tool["index"] = 0
                 answer = dict(role="assistant", content=None, tool_calls=[tool])
+        if "fixture-project-instructions" in prompt and "workspace_shell" in self.server.calls[-1][1]:
+            if any(m.get("role") == "tool" and "fixture-project-tool-cwd" in str(m.get("content"))
+                   for m in body["messages"]):
+                self.server.project_ok = True
+            elif not getattr(self.server, "project_checked", False):
+                self.server.project_checked = True
+                finish = "tool_calls"
+                function = dict(name="workspace_shell", arguments=json.dumps(dict(command="pwd")))
+                tool = dict(type="function", id="call_pwd", function=function, index=0)
+                answer = dict(role="assistant", content=None, tool_calls=[tool])
         response = dict(id="chatcmpl-local", model="fixture", created=1)
         if body.get("stream"):
             chunks = [dict(**response, object="chat.completion.chunk", choices=[
@@ -71,6 +81,20 @@ with fixture_home() as directory, ExitStack() as stack:
     server.token = secrets.token_hex(32)
     server.calls = []
     server.requested = server.saw_conflict = False
+    work = str(Path(directory) / "work.sock")
+    class Worker(socketserver.StreamRequestHandler):
+        def handle(self):
+            command = self.rfile.read().decode()
+            if "mkdir -- projects/" in command:
+                output = "fixture-project-instructions"
+            elif "cd -P -- /workspace/projects/" in command:
+                output = "fixture-project-tool-cwd" if "pwd" in command else "fixture-project-instructions"
+            else:
+                output = "wrong directory"
+            self.wfile.write((output + "\nExit status 0\n").encode())
+    worker = stack.enter_context(socketserver.UnixStreamServer(work, Worker))
+    threading.Thread(target=worker.serve_forever, daemon=True).start()
+    stack.callback(worker.shutdown)
     address = str(Path(directory) / "requests.sock")
     service = stack.enter_context(socketserver.UnixStreamServer(address, ledger.Handler))
     service.members = {str(os.getuid()): "tester"}
@@ -101,7 +125,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "WORK_SOCKET":"/unavailable", "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -121,11 +145,12 @@ with fixture_home() as directory, ExitStack() as stack:
                   if line.startswith("export HERMES_PYTHON="))
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies, ticket, native_ticket]), text=True, check=True, timeout=100)
+    assert getattr(local, "project_ok", False), (getattr(local, "project_checked", False), "project routing")
     assert server.workspace_seen and local.workspace_seen
     assert local.calls and all(valid for valid, _ in local.calls)
     assert len(server.calls) >= 3
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request"}, tools
+    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")

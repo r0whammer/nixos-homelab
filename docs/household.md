@@ -44,7 +44,7 @@ Approval never applies an automation. The private connector remains disabled by 
 ## Permission controls
 
 Run these over SSH. Changes apply immediately and are stored in the household database.
-The first column is the internal member ID. Use `admin` for Trent on this installation.
+The first column is the internal member ID. Use `trent` for Trent on this installation.
 
 ```bash
 sudo household permissions

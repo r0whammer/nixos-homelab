@@ -8,7 +8,7 @@ ssh-keygen -t ed25519 -a 64 -f ~/.ssh/id_ed25519
 # Alternative for a compatible hardware authenticator
 ssh-keygen -t ed25519-sk
 ssh-keygen -lf ~/.ssh/id_ed25519.pub
-ssh trent@hermes.home.arpa
+ssh admin@hermes.home.arpa
 sudo bash /etc/nixos/scripts/healthcheck.sh
 sudo systemctl --failed
 sudo journalctl -b -u sshd -u caddy -u hermes-trent

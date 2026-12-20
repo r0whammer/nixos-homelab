@@ -35,3 +35,6 @@ with socket.socket(socket.AF_UNIX) as sock:
         assert sys.argv[1] == "personal"
         sock.sendall(json.dumps(dict(operation="propose", script="id -u > /run/test-ops-complete")).encode()+b"\n")
         print(json.loads(sock.makefile("rb").readline())["review"][0])
+
+if sys.argv[1] == "personal":
+    assert "Exit status 0" in run("set -e; for x in recipes manuals home-automation projects family-documents; do echo test > /shared/$x/probe; done")

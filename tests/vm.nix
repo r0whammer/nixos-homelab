@@ -109,6 +109,7 @@ pkgs.testers.runNixOSTest {
     server.succeed("grep -Fq 127.0.0.1:11434/v1 /var/lib/hermes-sam/.hermes/config.yaml && grep -Eq 'context_length[^0-9]+65536' /var/lib/hermes-sam/.hermes/config.yaml")
     server.succeed("runuser -u hermes-trent -- python3 ${./workspace_vm.py} personal > /run/test-ops-link")
     server.succeed("runuser -u hermes-sam -- python3 ${./workspace_vm.py} room")
+    server.succeed("nsenter --mount=/proc/$(systemctl show -p MainPID --value hermes-sam)/ns/mnt -- bash -ec 'test ! -e /shared/family-documents; test ! -e /shared/projects; for f in recipes manuals home-automation; do grep test /shared/$f/probe; if touch /shared/$f/write; then exit 1; fi; done'")
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} propose")
     server.succeed("runuser -u hermes-trent -- python3 ${./household_vm.py} check")
     server.succeed("runuser -u hermes-sam -- python3 ${./household_vm.py} approve")

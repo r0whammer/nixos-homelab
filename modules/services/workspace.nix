@@ -24,9 +24,19 @@ in
     group = unit;
     inherit home;
   };
-  # Both services see the same directory. Only the isolated worker can write it.
+  # Only the isolated worker sees actual project files.
   systemd = {
-    tmpfiles.rules = [ "d ${home} 0710 ${unit} ${unit} -" ];
+    tmpfiles.rules = [
+      "d ${home} 0710 ${unit} ${unit} -"
+      "d /var/lib/hermes-${i.name}/workspace 0700 hermes-${i.name} hermes-${i.name} -"
+    ]
+    ++ map (name: "d ${home}/${name} 0700 ${unit} ${unit} -") [
+      "general"
+      "projects"
+      "documents"
+      "downloads"
+      "scratch"
+    ];
     services."hermes-${i.name}" = {
       environment = {
         PERSONAL_WORKSPACE = "/workspace";
@@ -34,8 +44,8 @@ in
         WORK_NETWORK = if network then "1" else "";
       };
       serviceConfig = {
-        BindReadOnlyPaths = [ "${home}:/workspace" ];
-        SupplementaryGroups = [ unit ];
+        # Mirror directory names only. A worker-created symlink must never expose gateway credentials.
+        BindPaths = [ "/var/lib/hermes-${i.name}/workspace:/workspace" ];
       };
     };
     sockets.${unit} = {
@@ -116,7 +126,7 @@ in
           else
             "none";
         RestrictSUIDSGID = true;
-        UMask = "0077";
+        UMask = "0007";
         LimitCORE = 0;
         LimitFSIZE = "512M";
         RuntimeMaxSec = 300;

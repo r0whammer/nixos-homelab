@@ -138,6 +138,7 @@ in
     ./egress.nix
     ./household.nix
     ./ops.nix
+    (import ./shared.nix { inherit lib instances inheritSettings; })
   ];
 
   config = lib.mkMerge (

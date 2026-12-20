@@ -13,10 +13,9 @@ primary account’s existing Hermes password. On mobile add that URL as a new
 gateway and verify your chats before removing the old connection. Use the
 same trusted home CA. Sign in again on each device after a login change.
 
-Continue using **admin** for SSH, password resets, provider configuration and
-backups. The primary service, its data directory, UID and household ledger
-attribution keep their original internal name. Other family members continue
-to use their own addresses and credentials.
+On this server use **admin** for SSH and **trent** for Hermes password resets,
+provider configuration, permissions and backups. See [projects and shared files](projects.md)
+for the personal directory layout and room access.
 
 Before enabling this option, create the personal DNS record, check for name
 collisions and preserve the previous machine file. An active member cannot
@@ -41,7 +40,7 @@ The operator assigns an initial password privately. Use 14–72 bytes. Add the D
 
 | Member | Site | Login |
 |---|---|---|
-| trent | https://hermes.home.arpa | trent |
+| trent | https://trent.hermes.home.arpa | trent |
 | sam | https://sam.hermes.home.arpa | sam |
 
 Sign in using just the member ID. The operator resets passwords over SSH. Resetting invalidates previous sessions. After upgrading from Open WebUI run password.sh for each member. The old database remains offline under /var/lib/webui-ID and its chats are not imported. If the previous app was installed as a PWA, clear site data once and reopen the HTTPS address. Each member can approve their own ChatGPT device sign-in when the operator runs configure-secrets.sh for them.

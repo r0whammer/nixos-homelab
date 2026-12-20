@@ -38,8 +38,8 @@ Temporarily map `SERVER_IP hermes.home.arpa` in the client hosts file. Use HTTPS
 From a POSIX terminal with verified SSH, export the certificate and compare the remote and local SHA256 fingerprints. On Windows use WSL or Git Bash to avoid output encoding changes.
 
 ```bash
-ssh trent@SERVER_IP 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' > hermes-root.crt
-ssh trent@SERVER_IP 'sudo openssl x509 -in /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -noout -fingerprint -sha256'
+ssh admin@SERVER_IP 'sudo cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt' > hermes-root.crt
+ssh admin@SERVER_IP 'sudo openssl x509 -in /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt -noout -fingerprint -sha256'
 openssl x509 -in hermes-root.crt -noout -fingerprint -sha256
 curl --cacert hermes-root.crt --resolve hermes.home.arpa:443:SERVER_IP https://hermes.home.arpa/health
 ```

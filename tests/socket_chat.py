@@ -35,7 +35,16 @@ def exercise_chat(ws, client):
         assert field in frame.get("result", {}), (method, frame.get("error"))
     print("Both native startup readiness checks answered")
     pick = dict(model="qwen3:4b-instruct-2507-q4_K_M", provider="custom:home-local")
+    assert "error" in rpc("session.create", cwd="/etc")
+    project = rpc("projects.create", name=client + " demo", primary_path="/etc", folders=["/etc"], use=True)
+    assert "result" in project, project.get("error")
+    folder = project["result"]["project"]["primary_path"]
+    assert folder.endswith("/projects/" + client + "-demo"), folder
+    assert "error" in rpc("projects.delete", id=project["result"]["project"]["id"])
+    assert rpc("projects.list")["result"]["active_id"] == project["result"]["project"]["id"]
+    assert "error" in rpc("session.create", cwd=folder + "/../../general")
     created = rpc("session.create", source="gui", toolsets=["terminal"], **(pick if client == "browser" else {}))
+    assert created["result"]["info"]["cwd"] == folder, created.get("error")
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
     if client == "mobile":
@@ -50,6 +59,10 @@ def exercise_chat(ws, client):
         state = changed["result"]
         back = switch(dict(model="fixture", provider="custom"), "select-primary")
         assert back["result"]["provider"] == "custom:home-primary"
+    assert "result" in rpc("projects.set_active", id=None)
+    general = rpc("session.create", source="gui")
+    assert general["result"]["info"]["cwd"].endswith("/general")
+    assert "error" in rpc("session.cwd.set", session_id=session, cwd="/etc")
     sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello")
     assert "result" in sent, sent.get("error")
     for _ in range(200):

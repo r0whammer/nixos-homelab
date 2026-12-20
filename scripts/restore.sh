@@ -8,7 +8,7 @@ echo "Restoring to $stage. The previous state will be retained there."
 restic restore "$snapshot" --verify --target "$stage"
 for path in "${paths[@]}"; do
   # Older snapshots may predate personal workspaces.
-  if [[ $path == /var/lib/work-* && ! -e $stage$path ]]; then
+  if [[ ( $path == /var/lib/work-* || $path == /var/lib/homelab-shared-files ) && ! -e $stage$path ]]; then
     continue
   fi
   [[ -d $stage$path && ! -L $stage$path ]] || fail "Missing $path in snapshot. Check active roster."
@@ -23,7 +23,7 @@ read -r -p "Type RESTORE $scope to replace active application state: " confirm
 quiesce
 trap - EXIT
 for path in "${paths[@]}"; do
-  if [[ $path == /var/lib/work-* && ! -e $stage$path ]]; then
+  if [[ ( $path == /var/lib/work-* || $path == /var/lib/homelab-shared-files ) && ! -e $stage$path ]]; then
     continue
   fi
   mkdir -p "$stage/previous$(dirname "$path")"
