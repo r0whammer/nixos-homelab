@@ -68,6 +68,9 @@ class Model(BaseHTTPRequestHandler):
             finish = "tool_calls"
             fn = dict(name="server_request", arguments=json.dumps(dict(operation="propose", script="id -u")))
             answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="root", function=fn, index=0)])
+        if any(m.get("role") == "tool" and "fixture-host-result" in str(m.get("content"))
+               for m in body.get("messages", [])):
+            self.server.output_seen = True
         response = dict(id="chatcmpl-local", model="fixture", created=1)
         if body.get("stream"):
             chunks = [dict(**response, object="chat.completion.chunk", choices=[
@@ -110,8 +113,12 @@ with fixture_home() as directory, ExitStack() as stack:
     executed = []
     class Host(socketserver.StreamRequestHandler):
         def handle(self):
-            executed.append(json.loads(self.rfile.readline()))
-            self.wfile.write(b'{"state":"running","id":"test"}\n')
+            req = json.loads(self.rfile.readline())
+            if req == {"operation": "status", "id": "test"}:
+                self.wfile.write(b'{"state":"exit 0","exit_code":0,"output":"fixture-host-result"}\n')
+            else:
+                executed.append(req)
+                self.wfile.write(b'{"state":"running","id":"test"}\n')
     host_socket = str(Path(directory) / "host.sock")
     host = stack.enter_context(socketserver.UnixStreamServer(host_socket, Host))
     threading.Thread(target=host.serve_forever, daemon=True).start()
@@ -174,6 +181,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert discovered == gateway_policy.METHODS, sorted(discovered ^ gateway_policy.METHODS)
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
+    assert getattr(server, "output_seen", False), "Missing server output in model request"
     assert executed == [dict(operation="execute", script="id -u")], executed
     named = json.loads((base / "agent/.hermes/profiles/fixture-agent/config.yaml").read_text())
     assert named["platform_toolsets"]["cli"] == ["memory", "household", "skills", "connections", "mcp"]

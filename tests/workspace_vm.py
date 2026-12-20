@@ -33,8 +33,22 @@ with socket.socket(socket.AF_UNIX) as sock:
         assert sys.argv[1] == "room"
     else:
         assert sys.argv[1] == "personal"
-        sock.sendall(json.dumps(dict(operation="execute", script="id -u > /run/test-ops-complete")).encode()+b"\n")
-        assert json.loads(sock.makefile("rb").readline())["state"] == "running"
+        sock.sendall(json.dumps(dict(operation="execute", script="id -u | tee /run/test-ops-complete; echo diagnostic >&2; exit 7")).encode()+b"\n")
+        job = json.loads(sock.makefile("rb").readline())
+        assert job["state"] == "running"
+
+if sys.argv[1] == "personal":
+    import time
+    for _ in range(60):
+        time.sleep(0.2)
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.connect("/run/hermes-ops/submit")
+            sock.sendall(json.dumps(dict(operation="status", id=job["id"])).encode()+b"\n")
+            result = json.loads(sock.makefile("rb").readline())
+        if result["state"] != "running":
+            break
+    assert result["exit_code"] == 7 and not result["truncated"], result
+    assert result["output"].splitlines()[:2] == ["0", "diagnostic"], result
 
 if sys.argv[1] == "personal":
     assert "Exit status 0" in run("set -e; for x in recipes manuals home-automation projects family-documents; do echo test > /shared/$x/probe; done")

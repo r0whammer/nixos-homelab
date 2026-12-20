@@ -13,24 +13,53 @@ import subprocess
 USERS = json.loads(os.getenv("OPS_USERS", "{}"))
 
 
+OUTPUT_LIMIT = 8192
 jobs = {}
 lock = threading.Lock()
 
 
+def capture(command, script):
+    # A memory-backed stdin avoids a pipe deadlock if Bash writes before reading
+    # the entire script. Drain even after reaching the limit so the job can exit.
+    with os.fdopen(os.memfd_create("server-script"), "w+b") as source:
+        source.write(script.encode()+b"\n")
+        source.seek(0)
+        with subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as proc:
+            output = proc.stdout.read(OUTPUT_LIMIT)
+            truncated = False
+            while proc.stdout.read(65536):
+                truncated = True
+            code = proc.wait()
+    return dict(state=f"exit {code}", exit_code=code, output=output.decode(errors="replace"),
+                truncated=truncated)
+
+
 def execute(key, script):
-    # Send the approved script on stdin. Keep command output out of chat and logs.
-    state = "failed"
+    result = {"state": "failed"}
     try:
-        proc = subprocess.run([
+        result = capture([
             "/run/current-system/sw/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
             "--property=RuntimeMaxSec=15min", "--working-directory=/", "--setenv=HOME=/root",
             "--setenv=PATH=/run/current-system/sw/bin", "/run/current-system/sw/bin/bash",
             "--noprofile", "--norc", "-euo", "pipefail", "-s",
-        ], input=script.encode()+b"\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        state = f"exit {proc.returncode}"
+        ], script)
     finally:
         with lock:
-            jobs[key].update(state=state, expires=time.monotonic()+600)
+            jobs[key].update(result=result, expires=time.monotonic()+600)
+
+
+def expire():
+    now = time.monotonic()
+    for key, job in list(jobs.items()):
+        if job["expires"] <= now:
+            del jobs[key]
+
+
+class HostServer(socketserver.UnixStreamServer):
+    def service_actions(self):
+        with lock:
+            expire()
 
 
 def request(actor, data):
@@ -41,21 +70,19 @@ def request(actor, data):
         return {"permissions": subprocess.check_output(
             ["/run/current-system/sw/bin/household", "permissions"], timeout=5, text=True)}
     with lock:
-        for key, job in list(jobs.items()):
-            if job["expires"] < time.monotonic():
-                del jobs[key]
+        expire()
         if op == "status":
             job = jobs[data["id"]]
             if actor != job["actor"]:
                 raise ValueError
-            return {"state": job["state"]}
+            return dict(job["result"], id=data["id"])
         if op != "execute" or sum(job["actor"] == actor for job in jobs.values()) >= 20:
             raise ValueError
         script = data["script"]
         if not isinstance(script, str) or not script.strip() or not re.fullmatch(r"[ -~\n]{1,16384}", script):
             raise ValueError
         key = secrets.token_hex(16)
-        jobs[key] = dict(actor=actor, state="running", expires=float("inf"))
+        jobs[key] = dict(actor=actor, result={"state": "running"}, expires=float("inf"))
         threading.Thread(target=execute, args=(key, script), daemon=True).start()
         return {"id": key, "state": "running"}
 
@@ -73,6 +100,6 @@ class Submit(socketserver.StreamRequestHandler):
 
 
 if __name__ == "__main__":
-    with socketserver.UnixStreamServer("/run/hermes-ops/submit", Submit) as submit:
+    with HostServer("/run/hermes-ops/submit", Submit) as submit:
         os.chmod(submit.server_address, 0o660)
         submit.serve_forever()
