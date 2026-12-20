@@ -40,10 +40,19 @@ def account(name, port, owner, password):
 if __name__ == "__main__":
     name = member_id(sys.argv[1])
     slot = json.loads(Path("/etc/homelab/machine.json").read_text())["members"][name]
-    password = getpass("New WebUI password (14-72 bytes): ")
-    require(14 <= len(password.encode()) <= 72 and password == getpass("Repeat password: "), "Check password")
+    while True:
+        password = getpass("New WebUI password (at least 14 characters, hidden): ")
+        if not 14 <= len(password.encode()) <= 72:
+            print(f"That was {len(password)} characters. Use 14 to 72; a few words with spaces works well.")
+            continue
+        if password != getpass("Repeat password: "):
+            print("The passwords did not match. Try again.")
+            continue
+        break
     try:
         owner = Path("/var/lib/homelab/secrets", name, "owner").read_text().strip()
         print("Sign in as", account(name, 19000 + slot, owner, password))
     except error.URLError as exc:
         sys.exit(f"WebUI account request failed ({getattr(exc, 'code', 'unavailable')}). Check service and owner state.")
+    except ValueError as exc:
+        sys.exit(str(exc))
