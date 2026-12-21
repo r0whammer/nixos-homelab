@@ -37,6 +37,23 @@ for user, member in (("sam", "sam"), ("alex", "trent")):
                               json.dumps(dict(username=user, provider="basic", password=pwd)))
     assert code == 200 and cookie
     assert request(host, "/server/", cookie=cookie)[0] == 403
+    prompt = "/household/credentials/home-assistant"
+    assert request(host, prompt)[0] == 401
+    status, _, form, _ = request(host, prompt, cookie=cookie)
+    if member == "sam":
+        assert status == 403
+    else:
+        assert status == 200 and 'type="password"' in form
+        nonce = re.search('name="nonce" value="([^"]+)"', form)[1]
+        fixture = '.'.join(['demo' * 10] * 3)
+        payload = urlencode(dict(nonce=nonce, credential=fixture))
+        assert request(host, prompt, 'POST', payload)[0] == 401
+        status, _, result, location = request(host, prompt, 'POST', payload, cookie)
+        assert status == 303 and location == prompt and fixture not in result
+        dest = Path('/var/lib/homelab/family-ha/access')
+        assert dest.stat().st_uid == 0 and dest.stat().st_mode & 0o777 == 0o600
+        assert dest.read_text() == fixture
+        assert request(host, prompt, 'POST', payload, cookie)[0] == 403
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     payload = json.dumps(dict(data_url="data:image/png;base64," + png, filename="pixel.png"))
     upload = "/api/chat/image-upload"
