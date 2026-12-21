@@ -21,6 +21,7 @@
     8123
   ];
   approvers = [ ];
+  # Native chat modes and primary HA enrollment only; no host command access.
   serverOperators = [ ];
   defaultRoomFolders = [
     "recipes"

@@ -93,7 +93,7 @@ terminal file browser web code_execution delegation cronjob session_search
 
 # Reached only through the checks in policy.py.
 CONTROLLED = frozenset("""
-config.get session.mutate file.attach
+config.get config.set session.mutate file.attach slash.exec command.dispatch
 """.split())
 
 # Older client names that this pin does not register. Harmless if a client still sends them.
@@ -112,6 +112,34 @@ NARROW = {
     "session.transcript": frozenset({"session_id", "profile", "cursor", "limit", "order"}),
     "usage.bars": frozenset({"profile"}),
 }
+
+
+def native_mode(method, params):
+    """Pass only native mode requests to Hermes. Never accept general config writes."""
+    if not isinstance(params, dict) or not isinstance(params.get('session_id'), str) or not params['session_id'].strip():
+        return False
+    if params.get('profile', '') not in ('', 'default'):
+        return False
+    fields = set(params) - {'session_id', 'profile'}
+    if method == 'config.get':
+        return fields == {'key'} and params['key'] == 'yolo'
+    if method == 'config.set':
+        # Desktop's /yolo goes directly to the session owner, not through slash.exec.
+        return fields == {'key', 'value'} and params['key'] == 'yolo' and params['value'] in ('0', '1')
+    if method == 'slash.exec' and fields == {'command'} and isinstance(params['command'], str):
+        parts = params['command'].strip().removeprefix('/').split(None, 1)
+        if not parts:
+            return False
+        name, arg = parts[0], parts[1] if len(parts) == 2 else ''
+    elif method == 'command.dispatch' and fields in ({'name'}, {'name', 'arg'}):
+        name, arg = params['name'], params.get('arg', '')
+        if not isinstance(name, str) or not isinstance(arg, str):
+            return False
+        name = name.removeprefix('/')
+    else:
+        return False
+    return (name == 'plan' or (name == 'approvals' and arg in ('', 'manual', 'smart', 'off'))
+            or (name == 'yolo' and not arg))
 
 
 def denied():

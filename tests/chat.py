@@ -27,10 +27,10 @@ class Model(BaseHTTPRequestHandler):
         prompt = str([m for m in body.get("messages", []) if m.get("role") == "system"])
         if "Family Hermes | shared room: Kitchen" in prompt:
             assert "/shared/recipes" in prompt and "/shared/family-documents" not in prompt
-            assert "No shell" in prompt and "server_request permissions" not in prompt
+            assert "No shell" in prompt and "server_request" not in prompt
             self.server.room_tools = [t["function"]["name"] for t in body.get("tools", [])]
         elif "Family Hermes | personal account:" in prompt:
-            assert "personal_projects" in prompt and "server_request permissions" in prompt
+            assert "personal_projects" in prompt and "server_request" not in prompt
             assert "Use household for the common database" in prompt
             self.server.personal_seen = True
         if "Current working directory: /workspace" in prompt:
@@ -57,34 +57,24 @@ class Model(BaseHTTPRequestHandler):
             if any(m.get("role") == "tool" and "fixture-project-tool-cwd" in str(m.get("content"))
                    for m in body["messages"]):
                 self.server.project_ok = True
-            elif not getattr(self.server, "project_checked", False):
+            elif finish == "stop" and not getattr(self.server, "project_checked", False):
                 self.server.project_checked = True
                 finish = "tool_calls"
                 function = dict(name="workspace_shell", arguments=json.dumps(dict(command="pwd")))
                 tool = dict(type="function", id="call_pwd", function=function, index=0)
                 answer = dict(role="assistant", content=None, tool_calls=[tool])
-        if (finish == "stop" and "fixture-root" in str(body.get("messages", [])) and "server_request" in self.server.calls[-1][1]
-                and not getattr(self.server, "root_requested", False)):
-            self.server.root_requested = True
+        if (finish == "stop" and "fixture-guard" in str(body.get("messages", []))
+                and "workspace_shell" in self.server.calls[-1][1] and not getattr(self.server, "guard_requested", False)):
+            self.server.guard_requested = True
             finish = "tool_calls"
-            fn = dict(name="server_request", arguments=json.dumps(dict(operation="propose", script="id -u")))
-            answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="root", function=fn, index=0)])
-        if any(m.get("role") == "tool" and "fixture-host-result".ljust(65536, "x") in str(m.get("content"))
-               for m in body.get("messages", [])):
-            if not getattr(self.server, "page_requested", False):
-                self.server.page_requested = True
-                finish = "tool_calls"
-                fn = dict(name="server_request", arguments=json.dumps(dict(operation="status", id="test", offset=65536)))
-                answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="page", function=fn, index=0)])
-        if any(m.get("role") == "tool" and "second-page-result" in str(m.get("content"))
-               for m in body.get("messages", [])):
-            self.server.output_seen = True
+            fn = dict(name="workspace_shell", arguments=json.dumps(dict(command="rm -rf fixture-disposable")))
+            answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="guard", function=fn, index=0)])
         assert not any("test-only" in str(m.get("content")) for m in body.get("messages", []) if m.get("role") == "tool")
-        if (finish == "stop" and "fixture-root" in str(body.get("messages", []))
-                and "server_request" in self.server.calls[-1][1] and not getattr(self.server, "secret_requested", False)):
+        if (finish == "stop" and "fixture-guard" in str(body.get("messages", []))
+                and "ha_enrollment" in self.server.calls[-1][1] and not getattr(self.server, "secret_requested", False)):
             self.server.secret_requested = True
             finish = "tool_calls"
-            fn = dict(name="server_request", arguments=json.dumps(dict(operation="test_prompt")))
+            fn = dict(name="ha_enrollment", arguments=json.dumps(dict(operation="test_prompt")))
             answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="probe", function=fn, index=0)])
         if any(m.get("role") == "tool" and "prompt test passed" in str(m.get("content")) for m in body.get("messages", [])):
             self.server.secret_ok = True
@@ -120,9 +110,12 @@ with fixture_home() as directory, ExitStack() as stack:
     server.calls = []
     server.requested = server.saw_conflict = False
     work = str(Path(directory) / "work.sock")
+    guarded = []
     class Worker(socketserver.StreamRequestHandler):
         def handle(self):
             command = self.rfile.read().decode()
+            if command.rstrip().endswith("rm -rf fixture-disposable"):
+                guarded.append(command)
             if "mkdir -- projects/" in command:
                 output = "fixture-project-instructions"
             elif "cd -P -- /workspace/projects/" in command:
@@ -130,23 +123,6 @@ with fixture_home() as directory, ExitStack() as stack:
             else:
                 output = "wrong directory"
             self.wfile.write((output + "\nExit status 0\n").encode())
-    executed = []
-    class Host(socketserver.StreamRequestHandler):
-        def handle(self):
-            req = json.loads(self.rfile.readline())
-            if req == {"operation": "status", "id": "test"}:
-                result = dict(id="test", state="exit 0", exit_code=0, next_offset=65536,
-                              output="fixture-host-result".ljust(65536, "x"))
-                self.wfile.write(json.dumps(result).encode()+b"\n")
-            elif req == {"operation": "status", "id": "test", "offset": 65536}:
-                self.wfile.write(b'{"state":"exit 0","next_offset":null,"output":"second-page-result"}\n')
-            else:
-                executed.append(req)
-                self.wfile.write(b'{"state":"running","id":"test"}\n')
-    host_socket = str(Path(directory) / "host.sock")
-    host = stack.enter_context(socketserver.UnixStreamServer(host_socket, Host))
-    threading.Thread(target=host.serve_forever, daemon=True).start()
-    stack.callback(host.shutdown)
     worker = stack.enter_context(socketserver.UnixStreamServer(work, Worker))
     threading.Thread(target=worker.serve_forever, daemon=True).start()
     stack.callback(worker.shutdown)
@@ -180,7 +156,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"FAMILY_DEVICES":"1", "HA_ENROLL_HOME":str(base / "agent" / ".hermes"), "SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"FAMILY_DEVICES":"1", "HA_ENROLL_HOME":str(base / "agent" / ".hermes"), "NATIVE_MODES":"1", "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -206,9 +182,8 @@ with fixture_home() as directory, ExitStack() as stack:
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
     assert getattr(server, "secret_ok", False) and getattr(local, "secret_ok", False)
-    assert getattr(server, "output_seen", False), "Missing server output in model request"
     assert getattr(server, "note_seen", False) and getattr(local, "note_seen", False), "attachment content missing"
-    assert executed == [dict(operation="execute", script="id -u")], executed
+    assert len(guarded) == 1, guarded
     named = profile_lock.read_config(base / "agent/.hermes/profiles/fixture-agent/config.yaml")
     assert named["platform_toolsets"]["cli"] == ["memory", "household", "skills", "connections", "mcp"]
     assert "terminal" in named["agent"]["disabled_toolsets"]
@@ -220,7 +195,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"family_devices", "memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects", "skills_list", "skill_view", "skill_manage", "manage_connections"}, tools
+    assert tools == {"family_devices", "memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "ha_enrollment", "personal_projects", "skills_list", "skill_view", "skill_manage", "manage_connections"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")
 
     assert server.personal_seen and local.personal_seen

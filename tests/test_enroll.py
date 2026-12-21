@@ -35,8 +35,8 @@ class Enrollment(unittest.TestCase):
     def test_no_tool_supplied_values(self):
         from modules.services import household
         from unittest.mock import patch
-        with patch.dict(os.environ, {'SERVER_REQUESTS': '1', 'HA_ENROLL_HOME': '/test'}, clear=True):
+        with patch.dict(os.environ, {'HA_ENROLL_HOME': '/test'}, clear=True):
             for op in ('test_prompt', 'enroll_ha'):
                 with self.assertRaises(ValueError):
-                    household.server_request({'operation': op, 'script': 'not allowed'})
+                    household.ha_enrollment({'operation': op, 'script': 'not allowed'})
             self.assertTrue(hasattr(household, 'native_prompt'))

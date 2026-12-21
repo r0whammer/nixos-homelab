@@ -134,6 +134,23 @@ def exercise_chat(ws, client):
     assert created["result"]["info"]["cwd"] == folder, created.get("error")
     assert "result" in created, created.get("error")
     session = created["result"]["session_id"]
+    plan = rpc("slash.exec", session_id=session, command="plan design a fixture")
+    assert plan.get("result", {}).get("type") == "send", plan.get("error")
+    assert "PLAN MODE" in plan["result"]["message"] and "design a fixture" in plan["result"]["message"]
+    for mode in ("smart", "manual"):
+        changed = rpc("slash.exec", session_id=session, command="approvals " + mode)
+        assert "result" in changed, changed.get("error")
+        read = rpc("config.get", session_id=session, key="approvals.mode")
+        assert read["result"]["value"] == mode, (changed, read)
+    for value in ("1", "0"):
+        toggle = rpc("config.set", session_id=session, key="yolo", value=value)
+        assert toggle.get("result", {}).get("value") == value, toggle
+        assert rpc("config.get", session_id=session, key="yolo")["result"]["value"] == value
+    for method, params in (("config.set", dict(key="yolo", value="1", scope="global")),
+                           ("slash.exec", dict(command="shell id")),
+                           ("command.dispatch", dict(name="init"))):
+        assert rpc(method, session_id=session, **params)["error"]["code"] == -32601
+    print(client, "native plan, approvals and session YOLO passed", flush=True)
     png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     if client == "mobile":
         png = photo()
@@ -198,7 +215,7 @@ def exercise_chat(ws, client):
     general = rpc("session.create", source="gui")
     assert general["result"]["info"]["cwd"].endswith("/general")
     assert "error" in rpc("session.cwd.set", session_id=session, cwd="/etc")
-    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello fixture-root " + ref,
+    sent = rpc("prompt.submit", session_id=session, submission_id="test-submit-" + client, text="Say hello fixture-guard " + ref,
                attachments=[staged])
     assert "result" in sent, sent.get("error")
     prompted = False
@@ -214,8 +231,8 @@ def exercise_chat(ws, client):
         event = json.loads(message).get("params", {})
         if event.get("type") == "approval.request":
             prompt = event["payload"]
-            assert not prompted and prompt["command"] == "id -u"
-            assert set(prompt["choices"]) == {"once", "deny"}
+            assert not prompted and prompt["command"] == "rm -rf fixture-disposable"
+            assert set(prompt["choices"]) >= {"once", "deny"}
             choice = "once" if client == "mobile" else "deny"
             answer = rpc("approval.respond", session_id=session, prompt_id=prompt["prompt_id"],
                          execution_generation=prompt["execution_generation"], choice=choice)

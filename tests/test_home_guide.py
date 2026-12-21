@@ -12,13 +12,13 @@ class Guide(unittest.TestCase):
             if room:
                 env["ROOM"] = login
             else:
-                env.update(WORK_SOCKET="yes", SERVER_REQUESTS="1", PERSONAL_WORKSPACE="/workspace")
+                env.update(WORK_SOCKET="yes", PERSONAL_WORKSPACE="/workspace")
             text = guide(env)
             self.assertIn(env["WEB_DOMAIN"], text)
             self.assertIn("household", text)
             self.assertNotIn(env["API_SERVER_KEY"], text)
             self.assertEqual("personal_projects" in text, not room)
-            self.assertEqual("server_request" in text, not room)
+            self.assertNotIn("server_request", text)
             self.assertEqual("shared_files" in text, room)
 
     def test_restricted(self):

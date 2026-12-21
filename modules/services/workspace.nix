@@ -40,7 +40,7 @@ in
     services."hermes-${i.name}" = {
       environment = {
         PERSONAL_WORKSPACE = "/workspace";
-        SERVER_REQUESTS = if operator then "1" else "";
+        NATIVE_MODES = if operator then "1" else "";
         WORK_NETWORK = if network then "1" else "";
       };
       serviceConfig = {

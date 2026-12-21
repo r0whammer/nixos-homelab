@@ -133,6 +133,8 @@ async def chat_only(self, req, **kwargs):
     if os.environ.get("ROOM") and isinstance(params, dict):
         params.pop("model_override", None)
     personal = os.getenv("PERSONAL_WORKSPACE") and not os.getenv("ROOM")
+    if personal and os.getenv("NATIVE_MODES") == "1" and gateway_policy.native_mode(method, params):
+        return await queue(self, req, **kwargs)
     if personal and isinstance(req, dict) and "method" not in req and isinstance(req.get("id"), str):
         # Pinned owner registry, not a client-supplied method or approval flag.
         from gateway import session_server_requests as requests

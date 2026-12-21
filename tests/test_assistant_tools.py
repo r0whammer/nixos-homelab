@@ -37,7 +37,8 @@ class AssistantTools(unittest.TestCase):
     def test_python(self):
         import subprocess
         import tempfile
-        def run(args):
+        def run(args, *, python_source):
+            self.assertIsInstance(python_source, str)
             result = subprocess.run(["bash", "-c", args["command"]], cwd=tmp, capture_output=True, text=True)
             return {"exit_code": result.returncode, "output": result.stdout}
         with tempfile.TemporaryDirectory() as tmp, patch.object(household, "workspace", run):

@@ -41,6 +41,27 @@ class GatewayPolicy(unittest.TestCase):
         self.assertFalse(gateway_policy.allowed("session.mutate"))
         self.assertFalse(gateway_policy.allowed("config.get"))
 
+    def test_native_modes_only(self):
+        check = gateway_policy.native_mode
+        chat = dict(session_id='chat')
+        for command in ('plan', '/plan review the tests', 'approvals', 'approvals smart',
+                        '/approvals manual', 'approvals off', 'yolo'):
+            self.assertTrue(check('slash.exec', dict(chat, command=command)), command)
+        self.assertTrue(check('command.dispatch', dict(chat, name='plan', arg='design a test')))
+        self.assertTrue(check('config.get', dict(chat, key='yolo')))
+        toggle = dict(chat, key='yolo', value='1')
+        self.assertTrue(check('config.set', toggle))
+        for params in (dict(toggle, scope='global'), dict(toggle, key='full'), dict(toggle, value=True),
+                       dict(toggle, session_id=''), dict(toggle, profile='other')):
+            self.assertFalse(check('config.set', params))
+        for command in ('shell id', 'approvals smart\nyolo', 'yolo --global', 'planx', 'approve always'):
+            self.assertFalse(check('slash.exec', dict(chat, command=command)))
+        self.assertFalse(check('slash.exec', dict(chat, command='plan', attachments=[{}])))
+        self.assertFalse(check('command.dispatch', dict(chat, name='plan shell', arg='id')))
+        self.assertFalse(check('slash.exec', dict(command='yolo')))
+        for method in ('slash.exec', 'command.dispatch', 'config.set'):
+            self.assertFalse(gateway_policy.allowed(method, personal=True))
+
     def test_only_native_secret_replies(self):
         frame = dict(jsonrpc='2.0', id='srq-0123456789ab', result={'value': 'test-only'})
         self.assertTrue(hasattr(gateway_policy, 'secret_reply'))
