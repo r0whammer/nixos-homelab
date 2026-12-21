@@ -180,7 +180,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"HA_ENROLL_HOME":str(base / "agent" / ".hermes"), "SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"FAMILY_DEVICES":"1", "HA_ENROLL_HOME":str(base / "agent" / ".hermes"), "SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -220,7 +220,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert server.saw_conflict, "Hermes did not return the household warning to the model"
     assert server.calls and all(valid for valid, _ in server.calls)
     tools = {name for _, names in server.calls for name in names}
-    assert tools == {"memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects", "skills_list", "skill_view", "skill_manage", "manage_connections"}, tools
+    assert tools == {"family_devices", "memory", "household", "current_time", "weather_forecast", "search_web", "workspace_shell", "run_python", "server_request", "personal_projects", "skills_list", "skill_view", "skill_manage", "manage_connections"}, tools
     print("Custom provider auth, streaming and personal tool exposure passed")
 
     assert server.personal_seen and local.personal_seen
@@ -230,7 +230,7 @@ with fixture_home() as directory, ExitStack() as stack:
     configure(room / "credentials", dict(model=dict(provider="openrouter", default="unconfigured")))
     room_port = free_port()
     start(stack, room, "agent", sys.argv[1], room_port, {
-        "ROOM": "Kitchen", "HOUSEHOLD_SOCKET": address, "SHARED_FOLDERS": "recipes:manuals:home-automation",
+        "FAMILY_DEVICES":"1", "ROOM": "Kitchen", "HOUSEHOLD_SOCKET": address, "SHARED_FOLDERS": "recipes:manuals:home-automation",
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536",
         "OLLAMA_LOCAL_PORT": str(local.server_port)})
     room_key = (room / "credentials/api").read_text().strip()
@@ -239,6 +239,7 @@ with fixture_home() as directory, ExitStack() as stack:
     with request.urlopen(req, timeout=90) as reply:
         assert b"local-fixture-answer" in reply.read()
     assert "shared_files" in local.room_tools, local.room_tools
+    assert "family_devices" in local.room_tools
     assert "workspace_shell" not in local.room_tools
     assert "skill_manage" not in local.room_tools
     assert "manage_connections" not in local.room_tools

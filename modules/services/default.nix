@@ -155,6 +155,7 @@ in
     ./caddy.nix
     ./egress.nix
     ./household.nix
+    ./family-ha.nix
     ./ops.nix
     (import ./shared.nix { inherit lib instances inheritSettings; })
   ];
