@@ -16,13 +16,16 @@ lib.mkIf (people != [ ]) {
   systemd.tmpfiles.rules = lib.optional (
     primary != [ ]
   ) "d /var/lib/homelab/family-ha 0700 root root -";
-  systemd = {
+  systemd.services = {
+    "hermes-${inheritSettings.admin}" = lib.mkIf (primary != [ ]) {
+      environment.HA_ENROLL_HOME = "/var/lib/hermes-${inheritSettings.admin}/.hermes";
+    };
     # Deliberately no wantedBy: a fresh operator approval opens each window.
-    services.hermes-enroll = lib.mkIf (primary != [ ]) {
-      environment.ENROLL_HOST = (builtins.head primary).domain;
+    hermes-enroll = lib.mkIf (primary != [ ]) {
+      environment.ENROLL_UID = toString (builtins.head primary).agentUid;
       serviceConfig = {
         ExecStart = "${pkgs.python3}/bin/python3 -I -B ${./enroll.py}";
-        Group = "caddy";
+        Group = "hermes-${(builtins.head primary).name}";
         RuntimeDirectory = "hermes-enroll";
         RuntimeDirectoryMode = "0710";
         RuntimeMaxSec = "10min";
@@ -51,7 +54,7 @@ lib.mkIf (people != [ ]) {
         RestrictSUIDSGID = true;
       };
     };
-    services.hermes-ops = {
+    hermes-ops = {
       wantedBy = [ "multi-user.target" ];
       environment = {
         OPS_USERS = builtins.toJSON (

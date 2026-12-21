@@ -122,3 +122,17 @@ def allowed(method, personal=False):
     if method in CHAT or method in LEGACY:
         return True
     return bool(personal and method in PERSONAL)
+
+
+def secret_reply(frame, pending_method):
+    """A value or cancellation, never an RPC call. Hermes checks the viewer again."""
+    import re
+    if pending_method != 'secret' or not isinstance(frame, dict):
+        return False
+    if not isinstance(frame.get('id'), str) or not re.fullmatch('srq-[0-9a-f]{12}', frame['id']):
+        return False
+    if frame.get('jsonrpc', '2.0') != '2.0':
+        return False
+    result = frame.get('result')
+    return (set(frame) <= {'id', 'jsonrpc', 'result'} and isinstance(result, dict)
+            and set(result) <= {'value'} and isinstance(result.get('value', ''), str))

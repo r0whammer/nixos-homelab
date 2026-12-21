@@ -133,6 +133,14 @@ async def chat_only(self, req, **kwargs):
     if os.environ.get("ROOM") and isinstance(params, dict):
         params.pop("model_override", None)
     personal = os.getenv("PERSONAL_WORKSPACE") and not os.getenv("ROOM")
+    if personal and isinstance(req, dict) and "method" not in req and isinstance(req.get("id"), str):
+        # Pinned owner registry, not a client-supplied method or approval flag.
+        from gateway import session_server_requests as requests
+        with requests._lock:
+            pending = requests._open.get(req["id"])
+            kind = getattr(pending, "method", None)
+        if gateway_policy.secret_reply(req, kind):
+            return await queue(self, req, **kwargs)
     if personal and isinstance(params, dict):
         try:
             if method == "projects.delete":

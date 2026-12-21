@@ -105,19 +105,6 @@
                   header_up -Authorization
                   header_up -X-Hermes-*
                 }
-                ${lib.optionalString
-                  (
-                    i.name == inheritSettings.admin && i.room == null && lib.elem i.name inheritSettings.serverOperators
-                  )
-                  ''
-                    reverse_proxy /household/credentials/home-assistant unix//run/hermes-enroll/prompt.sock {
-                      header_up -Cookie
-                      header_up -Authorization
-                      header_up -X-Hermes-*
-                      header_up -X-Household-*
-                    }
-                  ''
-                }
                 reverse_proxy unix//run/household-review.sock {
                   header_up -Cookie
                   header_up -Authorization

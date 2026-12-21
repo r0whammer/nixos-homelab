@@ -202,8 +202,15 @@ def exercise_chat(ws, client):
                attachments=[staged])
     assert "result" in sent, sent.get("error")
     prompted = False
+    answered_secret = False
     for _ in range(200):
         message = ws.recv(timeout=45)
+        frame = json.loads(message)
+        if frame.get("method") == "secret":
+            assert not answered_secret and frame["params"]["env_var"] == "PROMPT_TEST"
+            ws.send(json.dumps(dict(jsonrpc="2.0", id=frame["id"], result=dict(value="test-only"))))
+            answered_secret = True
+            continue
         event = json.loads(message).get("params", {})
         if event.get("type") == "approval.request":
             prompt = event["payload"]
@@ -217,6 +224,7 @@ def exercise_chat(ws, client):
             print(client, "native approval", choice, flush=True)
         if "local-fixture-answer" in message:
             assert prompted, "No native server prompt"
+            assert answered_secret, "No native secret request"
             print(client, "authenticated streaming passed")
             break
     else:

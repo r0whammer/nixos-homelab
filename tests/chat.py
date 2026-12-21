@@ -79,6 +79,15 @@ class Model(BaseHTTPRequestHandler):
         if any(m.get("role") == "tool" and "second-page-result" in str(m.get("content"))
                for m in body.get("messages", [])):
             self.server.output_seen = True
+        assert not any("test-only" in str(m.get("content")) for m in body.get("messages", []) if m.get("role") == "tool")
+        if (finish == "stop" and "fixture-root" in str(body.get("messages", []))
+                and "server_request" in self.server.calls[-1][1] and not getattr(self.server, "secret_requested", False)):
+            self.server.secret_requested = True
+            finish = "tool_calls"
+            fn = dict(name="server_request", arguments=json.dumps(dict(operation="test_prompt")))
+            answer = dict(role="assistant", content=None, tool_calls=[dict(type="function", id="probe", function=fn, index=0)])
+        if any(m.get("role") == "tool" and "prompt test passed" in str(m.get("content")) for m in body.get("messages", [])):
+            self.server.secret_ok = True
         if any(m.get("role") == "user" and "fixture-text-content" in str(m.get("content"))
                for m in body.get("messages", [])):
             self.server.note_seen = True
@@ -171,7 +180,7 @@ with fixture_home() as directory, ExitStack() as stack:
     web = free_port()
     password = secrets.token_hex(16)
     (credentials / "owner").write_text(password_hash(password))
-    start(stack, base, "agent", sys.argv[1], port, {"SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
+    start(stack, base, "agent", sys.argv[1], port, {"HA_ENROLL_HOME":str(base / "agent" / ".hermes"), "SERVER_REQUESTS":"1", "SERVER_SOCKET":host_socket, "WORK_SOCKET":work, "PERSONAL_WORKSPACE":str(base / "workspace"), "WEB_PORT":str(web), "HOUSEHOLD_SOCKET":address,
         "ROOM_MODEL":"qwen3:4b-instruct-2507-q4_K_M", "ROOM_CONTEXT":"65536", "OLLAMA_LOCAL_PORT":str(local.server_port)})
     key = (credentials / "api").read_text().strip()
     body = dict(model="hermes-agent", stream=True, messages=[dict(role="user", content="Say hello")])
@@ -196,6 +205,7 @@ with fixture_home() as directory, ExitStack() as stack:
     assert discovered == gateway_policy.METHODS, sorted(discovered ^ gateway_policy.METHODS)
     subprocess.run([python, "-I", Path(__file__).with_name("socket_chat.py")],
                    input=json.dumps([web, base.name+".home.arpa", cookies]), text=True, check=True, timeout=160)
+    assert getattr(server, "secret_ok", False) and getattr(local, "secret_ok", False)
     assert getattr(server, "output_seen", False), "Missing server output in model request"
     assert getattr(server, "note_seen", False) and getattr(local, "note_seen", False), "attachment content missing"
     assert executed == [dict(operation="execute", script="id -u")], executed

@@ -40,3 +40,15 @@ class GatewayPolicy(unittest.TestCase):
         self.assertIn("session.mutate", gateway_policy.CONTROLLED)
         self.assertFalse(gateway_policy.allowed("session.mutate"))
         self.assertFalse(gateway_policy.allowed("config.get"))
+
+    def test_only_native_secret_replies(self):
+        frame = dict(jsonrpc='2.0', id='srq-0123456789ab', result={'value': 'test-only'})
+        self.assertTrue(hasattr(gateway_policy, 'secret_reply'))
+        check = gateway_policy.secret_reply
+        self.assertTrue(check(frame, 'secret'))
+        self.assertTrue(check(dict(frame, result={}), 'secret'))
+        for kind in (None, 'sudo', 'approval', 'clarify'):
+            self.assertFalse(check(frame, kind))
+        for change in (dict(method='shell.exec'), dict(method=None), dict(params={}),
+                       dict(id='unrelated'), dict(result={'value': 42}), dict(result={'choice': 'once'})):
+            self.assertFalse(check(dict(frame, **change), 'secret'))
